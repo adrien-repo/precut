@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "precut"
+version = "0.1.0"
+description = "Cut over before your model is cut off: know when your AI models retire, rehearse replacements on real traffic, and roll out safely."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+license = {text = "MIT"}
+keywords = [
+"llm",
+"model deprecation",
+"migration",
+"regression testing",
+"canary",
+"openai",
+"anthropic",
+"promptfoo",
+]
+classifiers = [
+"Development Status :: 4 - Beta",
+"Intended Audience :: Developers",
+"License :: OSI Approved :: MIT License",
+"Programming Language :: Python :: 3",
+"Programming Language :: Python :: 3.9",
+"Programming Language :: Python :: 3.10",
+"Programming Language :: Python :: 3.11",
+"Programming Language :: Python :: 3.12",
+"Programming Language :: Python :: 3.13",
+"Topic :: Software Development :: Testing",
+"Topic :: Software Development :: Quality Assurance",
+]
+
+[project.urls]
+Homepage = "https://adrien-repo.github.io/precut/"
+Documentation = "https://github.com/adrien-repo/precut#readme"
+Repository = "https://github.com/adrien-repo/precut"
+Issues = "https://github.com/adrien-repo/precut/issues"
+
+[project.scripts]
+precut = "precut.cli:main"
+
+[tool.setuptools]
+packages = ["precut", "precut.site"]
+
+[tool.setuptools.package-data]
+"precut.site" = ["index.html", "docs.html", "README.md", "sample_report.md"]

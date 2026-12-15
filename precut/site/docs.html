@@ -1,0 +1,223 @@
+<div class="docs-layout"><aside class="sidebar"><p class="sidebar-title">Documentation</p><ul><li class="l2"><a href="#why">Why PreCut?</a></li><li class="l2"><a href="#starting-app">Our example app</a></li><li class="l2"><a href="#the-workflow">The 7-step roadmap</a></li><li class="l2"><a href="#1-know">1. Know what is retiring</a></li><li class="l2"><a href="#2-plan">2. Build a timeline</a></li><li class="l2"><a href="#3-record">3. Record real traffic</a></li><li class="l2"><a href="#4-prepare">4. Centralize your settings</a></li><li class="l2"><a href="#5-rehearse">5. Test the new model safely</a></li><li class="l2"><a href="#6-switch">6. Switch gradually (with undo)</a></li><li class="l2"><a href="#7-watch">7. Watch the first 30 days</a></li><li class="l2"><a href="#coverage">Best-practice checklist</a></li><li class="l2"><a href="#python-api">Python API</a></li><li class="l2"><a href="#reference">Settings &amp; keys</a></li><li class="l2"><a href="#limits">Limits</a></li></ul></aside><article class="markdown-body"><h1 id="precut"><a class="anchor" href="#precut" aria-label="Link to this section">#</a>PreCut</h1>
+<p><b>Cut over before your model is cut off.</b> PreCut checks if the AI models in your code are about to retire, tests the replacement on your own real traffic before users see it, and lets you switch gradually with a one-command undo button.</p>
+
+<div class="summary"><p class="summary-title">In this guide</p><ul><li><a href="#why">Why PreCut?</a></li><li><a href="#starting-app">Our example app</a></li><li><a href="#the-workflow">The 7-step roadmap</a></li><li><a href="#1-know">1. Know what is retiring</a></li><li><a href="#2-plan">2. Build a timeline</a></li><li><a href="#3-record">3. Record real traffic</a></li><li><a href="#4-prepare">4. Centralize your settings</a></li><li><a href="#5-rehearse">5. Test the new model safely</a></li><li><a href="#6-switch">6. Switch gradually (with undo)</a></li><li><a href="#7-watch">7. Watch the first 30 days</a></li><li><a href="#coverage">Best-practice checklist</a></li><li><a href="#python-api">Python API</a></li><li><a href="#reference">Settings &amp; keys</a></li><li><a href="#limits">Limits</a></li></ul></div>
+
+<p><b>Install once in your terminal:</b></p>
+<pre><button class="copy">copy</button><code>pip install precut</code></pre>
+<p>Free and open source (MIT). Pure Python with zero extra dependencies. Your prompts and customer data stay on your computer: PreCut talks directly to your AI providers using your own API keys.</p>
+
+<h2 id="why"><a class="anchor" href="#why" aria-label="Link to this section">#</a>Why PreCut?</h2>
+<p>AI providers retire old models on a strict schedule. When you swap the old model name for the suggested replacement, your app rarely throws a clean error. Instead, it breaks quietly:</p>
+<ul>
+  <li><b>Format drift:</b> Your code expects a single word like <code>billing</code>, but the new model replies <code>"This ticket is about billing."</code></li>
+  <li><b>Bill spikes:</b> The new model is chattier and writes 5× more words per answer, multiplying your monthly bill.</li>
+  <li><b>New refusals:</b> Safety filters change, causing the new model to refuse requests the old one handled fine.</li>
+</ul>
+
+<h2 id="starting-app"><a class="anchor" href="#starting-app" aria-label="Link to this section">#</a>Our example app (Before PreCut)</h2>
+<p>Throughout this guide, imagine you run a simple Python script called <code>support_bot.py</code> that reads incoming customer support tickets and sorts them into categories:</p>
+<pre><button class="copy">copy</button><code># support_bot.py (your existing code today)
+from openai import OpenAI
+
+client = OpenAI()
+
+def classify_ticket(ticket_text, user_id):
+    response = client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[
+            {"role": "system", "content": "Classify into: billing, login, bug, feature. One word."},
+            {"role": "user", "content": ticket_text},
+        ],
+    )
+    return response.choices[0].message.content.strip()</code></pre>
+<p>Notice how <code>"gpt-4.1-mini"</code> is hard-coded right inside your function. Let's walk through how to migrate it safely.</p>
+
+<h2 id="the-workflow"><a class="anchor" href="#the-workflow" aria-label="Link to this section">#</a>The 7-step roadmap</h2>
+<div class="tablewrap"><table><thead><tr><th>step</th><th>when to run</th><th>where</th><th>command or code</th><th>what it achieves</th></tr></thead><tbody>
+<tr><td><b>1. Know</b></td><td>Today (takes 10 sec)</td><td>Terminal</td><td><code>precut status</code></td><td>Finds retiring models in your folder</td></tr>
+<tr><td><b>2. Plan</b></td><td>When a retirement is &lt; 60d away</td><td>Terminal</td><td><code>precut plan MODEL</code></td><td>Creates a step-by-step calendar schedule</td></tr>
+<tr><td><b>3. Record</b></td><td>1–2 weeks before testing</td><td>1 line in Python</td><td><code>import precut.record</code></td><td>Saves real examples locally on your disk</td></tr>
+<tr><td><b>4. Prepare</b></td><td>Before switching models</td><td>Terminal + Python</td><td><code>precut init</code></td><td>Moves model names into <code>precut.json</code></td></tr>
+<tr><td><b>5. Rehearse</b></td><td>Before any user sees the new model</td><td>Terminal</td><td><code>precut run ...</code></td><td>Tests the new model on your saved examples</td></tr>
+<tr><td><b>6. Switch</b></td><td>Rollout week</td><td>Terminal</td><td><code>precut rollout ...</code></td><td>Gradually shifts traffic (1% &rarr; 100%) with instant undo</td></tr>
+<tr><td><b>7. Watch</b></td><td>First 30 days after launch</td><td>Terminal</td><td><code>precut monitor</code></td><td>Checks for cost jumps or broken answers</td></tr>
+</tbody></table></div>
+
+<h2 id="1-know"><a class="anchor" href="#1-know" aria-label="Link to this section">#</a>1. Know what is retiring</h2>
+<p><b>When:</b> Run this today on any project folder. &nbsp;·&nbsp; <b>Where:</b> Your terminal (inside your project folder).</p>
+<pre><button class="copy">copy</button><code>precut status --ics retirements.ics</code></pre>
+<pre class="out"><span class="outlabel">output</span><code>  model                        retires     in                 official successor   price  where
+  claude-3-7-sonnet-20250219   2026-11-13  RETIRED 32d ago    claude-sonnet-5-5     -33%  summarize.py:1
+  gpt-4.1-mini                 2027-01-14  30d                gpt-6-luna            -71%  support_bot.py:8
+
+Checks:
+  ! claude-3-7-sonnet-20250219 is listed as retired since 2026-11-13. Calls may already fail or be redirected.
+  ! gpt-4.1-mini is an alias: its weights can change without notice. Pin a dated snapshot, e.g. 'gpt-4.1-mini-2025-04-14'.
+  ! No precut.json: no central routing table, fallback or rollback switch yet (`precut init`).
+
+Wrote 2 reminder(s) to retirements.ics (alerts 3 days before).</code></pre>
+<p><b>What just happened:</b> PreCut scanned your files (<code>.py</code>, <code>.js</code>, <code>.ts</code>, <code>.yaml</code>, <code>.env</code>), found <code>gpt-4.1-mini</code> on line 8 of <code>support_bot.py</code>, and warned you that it shuts off in 30 days. It also created a <code>retirements.ics</code> file you can double-click to add alerts to Apple Calendar, Google Calendar, or Outlook.</p>
+<div class="callout note"><p class="callout-title">Why "pinning" matters</p><p>Short names like <code>gpt-4.1-mini</code> are floating aliases: providers can silently update them behind the scenes. Dated names like <code>gpt-4.1-mini-2025-04-14</code> lock in exact behavior until the shutdown date.</p></div>
+
+<h2 id="2-plan"><a class="anchor" href="#2-plan" aria-label="Link to this section">#</a>2. Build a timeline</h2>
+<p><b>When:</b> As soon as you see a retirement date within 60 days. &nbsp;·&nbsp; <b>Where:</b> Your terminal.</p>
+<pre><button class="copy">copy</button><code>precut plan gpt-4.1-mini --ics plan.ics</code></pre>
+<pre class="out"><span class="outlabel">output</span><code># Migration plan: gpt-4.1-mini
+
+Retirement: **2027-01-14** (30 days from 2026-12-15)
+
+&gt; **Only 30 days left.** The 60-day plan is compressed to fit; shadow and canary phases are short, so keep the rollback ready.
+
+## 2026-12-15 to 2026-12-22: Baseline and discovery
+- [ ] Freeze a golden set from real traffic: `precut golden` (200-500 cases, all request types)
+- [ ] Have someone other than the prompt author review it (the .review.md file)
+...</code></pre>
+<p>This gives you a realistic schedule working backward from the shutdown date so you are not rushing on the final afternoon.</p>
+
+<h2 id="3-record"><a class="anchor" href="#3-record" aria-label="Link to this section">#</a>3. Record real traffic</h2>
+<p><b>When:</b> At least a few days before you test a new model. &nbsp;·&nbsp; <b>Where:</b> Add <b>1 line</b> at the very top of your existing Python file.</p>
+<p>Instead of inventing fake test cases, let PreCut quietly save a copy of your real requests and the answers your current model gives today:</p>
+<pre><button class="copy">copy</button><code># support_bot.py
+import precut.record          # &lt;-- ADD THIS ONE LINE AT THE TOP (nothing else changes!)
+from openai import OpenAI
+
+client = OpenAI()
+
+def classify_ticket(ticket_text, user_id):
+    ...</code></pre>
+<p>Leave your app running normally. Every OpenAI or Anthropic call is saved locally to <code>.precut/recordings.jsonl</code>. (To record only 10% of high-volume traffic, set <code>PRECUT_SAMPLE=0.1</code>.)</p>
+<div class="callout important"><p class="callout-title">Your data stays on your machine</p><p><code>.precut/</code> is automatically added to your <code>.gitignore</code> so you never accidentally commit customer data to GitHub. PreCut never uploads recordings anywhere.</p></div>
+<p>Once you have ~100–300 recorded calls, run this in your terminal to pick a clean, balanced test set ("golden set"):</p>
+<pre><button class="copy">copy</button><code>precut golden --size 200</code></pre>
+<pre class="out"><span class="outlabel">output</span><code>Wrote .precut/golden.jsonl: 120 cases across 4 request type(s), from 240 recorded.
+Review: .precut/golden.review.md (someone other than the prompt author), then set approved: true.</code></pre>
+
+<h2 id="4-prepare"><a class="anchor" href="#4-prepare" aria-label="Link to this section">#</a>4. Centralize your settings</h2>
+<p><b>When:</b> Once, before you start testing or switching models. &nbsp;·&nbsp; <b>Where:</b> Run <code>precut init</code> in your terminal, then update your Python function to read from the config file.</p>
+<pre><button class="copy">copy</button><code>precut init</code></pre>
+<p>This creates a file called <code>precut.json</code> in your project folder. Open it and give your task a clear route name (like <code>"ticket-triage"</code>):</p>
+<pre><button class="copy">copy</button><code>{
+  "routes": {
+    "ticket-triage": {
+      "primary": "gpt-4.1-mini-2025-04-14@openai",
+      "fallbacks": ["Qwen/Qwen3-235B-A22B-Instruct-2507@nebius"],
+      "candidate": "gpt-6-luna@openai",
+      "mode": "off",
+      "canary_pct": 0,
+      "experiment_id": "triage-2027",
+      "prompts": {
+        "gpt-6-luna@openai": "prompts/triage_v2.txt"
+      },
+      "expect": { "type": "label", "values": ["billing", "login", "bug", "feature"] }
+    }
+  }
+}</code></pre>
+<p>Now update <code>support_bot.py</code> to call PreCut's client instead of hard-coding the model name. You will never need to edit Python code again to switch models or roll back:</p>
+<pre><button class="copy">copy</button><code># support_bot.py (updated to use precut.json)
+from precut.runtime import Client
+
+llm = Client("precut.json")
+
+def classify_ticket(ticket_text, user_id):
+    reply = llm.chat(
+        messages=[
+            {"role": "system", "content": "Classify into: billing, login, bug, feature. One word."},
+            {"role": "user", "content": ticket_text},
+        ],
+        user_id=user_id,               # ensures the same user always gets the same model during a rollout
+        task="ticket-triage",
+        route="ticket-triage",
+    )
+    return reply.text.strip()</code></pre>
+<div class="tablewrap"><table><thead><tr><th>setting in <code>precut.json</code></th><th>what it means in plain English</th></tr></thead><tbody>
+<tr><td><code>primary</code></td><td>The model your users get right now (pinned to an exact date).</td></tr>
+<tr><td><code>fallbacks</code></td><td>Backup model (ideally from a second provider) used automatically if the primary goes down or returns HTTP 404/410.</td></tr>
+<tr><td><code>candidate</code></td><td>The new model you want to test and eventually move to.</td></tr>
+<tr><td><code>mode</code> &amp; <code>canary_pct</code></td><td>Controls traffic: <code>"off"</code> (0%), <code>"shadow"</code> (runs in background), or <code>"canary"</code> (serves X% of users).</td></tr>
+<tr><td><code>prompts</code></td><td>Optional prompt tweaks tailored specifically for the new model, without altering your old model's prompt.</td></tr>
+<tr><td><code>expect</code></td><td>Automatic safety check on every live reply (e.g. must be valid JSON, a number, or one of your allowed labels).</td></tr>
+</tbody></table></div>
+
+<h2 id="5-rehearse"><a class="anchor" href="#5-rehearse" aria-label="Link to this section">#</a>5. Test the new model safely (Rehearsal)</h2>
+<p><b>When:</b> Before sending a single real user to the new model. &nbsp;·&nbsp; <b>Where:</b> Your terminal.</p>
+<p>Run your saved requests against the official replacement (<code>successor</code>) and any cheaper alternatives you want to compare:</p>
+<pre><button class="copy">copy</button><code>precut run -m gpt-4.1-mini -c successor -c Qwen/Qwen3-235B-A22B-Instruct-2507@nebius \
+  --judge auto --volume 20000</code></pre>
+<pre class="out"><span class="outlabel">output</span><code>Rehearsing 120 real requests of gpt-4.1-mini on 3 target(s), judged by deepseek-ai/DeepSeek-V4-Pro @ Nebius; estimated spend up to $0.08.
+
+  model                                                     verdict  same/close  format  out tok  cost/call  vs today  per month
+  gpt-4.1-mini (today's model, re-run)                      -             100%      0%        2  $0.000611       +0%    $366.30
+  gpt-6-luna @ OpenAI (official successor)                  risky          58%     42%       27  $0.000164      -73%     $98.26
+  Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius               review         93%      0%        2  $0.000304      -50%    $182.34
+
+gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); answers use 10.8x the output tokens
+    [format] same label, wrapped in prose | judge 0.60: same value, different format</code></pre>
+<p><b>How to read this result:</b></p>
+<ul>
+  <li><b><code>gpt-6-luna</code> is marked RISKY:</b> On 42% of tickets, instead of replying <code>bug</code>, it wrote full sentences (<em>"This ticket is about bug."</em>), which would break your app's parser and use 10× more output tokens.</li>
+  <li><b>How to fix it:</b> Write a stricter prompt in <code>prompts/triage_v2.txt</code> and re-run with <code>--prompt prompts/triage_v2.txt</code>. PreCut tests the new prompt on both the new model and your old model so you know for sure the fix works.</li>
+</ul>
+
+<h2 id="6-switch"><a class="anchor" href="#6-switch" aria-label="Link to this section">#</a>6. Switch gradually (with instant undo)</h2>
+<p><b>When:</b> Once your rehearsal passes. &nbsp;·&nbsp; <b>Where:</b> Your terminal (no code edits or redeploys needed).</p>
+<p><b>Step A: Shadow mode (0% user impact):</b> Both models run on live tickets, but users still only see the old model's answer while PreCut compares them in the background:</p>
+<pre><button class="copy">copy</button><code>precut rollout shadow --route ticket-triage
+precut rollout status --route ticket-triage</code></pre>
+<p><b>Step B: Canary ramp (1% &rarr; 5% &rarr; 20% &rarr; 50% &rarr; 100%):</b> Start sending 1% of real users to the new model, then step up once health checks pass:</p>
+<pre><button class="copy">copy</button><code>precut rollout start --route ticket-triage      # starts at 1% of users
+precut rollout advance --route ticket-triage    # moves to 5%, then 20%, 50%, 100% when safe</code></pre>
+<pre class="out"><span class="outlabel">output</span><code>route ticket-triage: mode canary, canary 20%, 4.0h in this stage
+  control     336 calls  failures 0.0%  refusals 0.0%  contract 0.0%  tokens out 2
+  canary       64 calls  failures 0.0%  refusals 0.0%  contract 0.0%  tokens out 3
+
+Decision: HOLD: 20.0 more hour(s) at 20% before advancing</code></pre>
+<p><b>Step C: Instant undo (if anything looks wrong):</b> Because <code>support_bot.py</code> re-reads <code>precut.json</code> automatically, rolling back takes one second and zero deployments:</p>
+<pre><button class="copy">copy</button><code>precut rollout rollback --route ticket-triage   # immediately sets canary traffic back to 0%</code></pre>
+<p>When you reach 100% and everything is stable, run <code>precut rollout finish --route ticket-triage</code> to promote the new model to primary while keeping the old model as an automatic backup until its shutdown date.</p>
+
+<h2 id="7-watch"><a class="anchor" href="#7-watch" aria-label="Link to this section">#</a>7. Watch the first 30 days</h2>
+<p><b>When:</b> Once a week during the month after switching. &nbsp;·&nbsp; <b>Where:</b> Your terminal.</p>
+<pre><button class="copy">copy</button><code>precut monitor --days 30</code></pre>
+<pre class="out"><span class="outlabel">output</span><code>Last 30 days:
+  gpt-4.1-mini-2025-04-14@openai: 536 calls, refusals 0.0%, contract failures 0.0%, errors 0.0%, fallbacks 0.0%, 2 tokens out per call
+  gpt-6-luna@openai: 4,820 calls, refusals 0.0%, contract failures 0.0%, errors 0.0%, fallbacks 0.0%, 3 tokens out per call</code></pre>
+<p>This confirms your new model is staying concise, honoring your output rules, and not hitting silent fallbacks.</p>
+
+<h2 id="coverage"><a class="anchor" href="#coverage" aria-label="Link to this section">#</a>Best-practice checklist</h2>
+<p>How PreCut maps to industry migration guides. <b>yes</b>: automated &nbsp;·&nbsp; <b>partly</b>: PreCut provides the tooling, you review the output &nbsp;·&nbsp; <b>no</b>: handled in your own dashboards.</p>
+<p><b><a href="https://alivedise.github.io/backend-engineering-essentials/ai-backend-patterns/llm-api-versioning-and-model-migration">LLM API Versioning and Model Migration</a></b></p>
+<div class="tablewrap"><table><thead><tr><th>practice</th><th>covered</th><th>how PreCut handles it</th></tr></thead><tbody><tr><td>Pin production to dated snapshots</td><td>yes</td><td><code>status</code> flags aliases and names the snapshot; <code>init</code> pins primaries; runtime warns on aliases</td></tr><tr><td>Centralize model IDs, with primary and fallback</td><td>yes</td><td><code>precut.json</code> routing table; <code>status</code> flags IDs hard-coded across multiple files</td></tr><tr><td>Track retirement dates &amp; reminders</td><td>yes</td><td>Catalog across all hosts, <code>status --ics</code>, <code>plan --ics</code>, <code>--fail-within</code> in CI</td></tr><tr><td>Golden dataset from production traffic (200–500 cases)</td><td>yes</td><td><code>precut.record</code> + <code>precut golden</code> (stratified by request type)</td></tr><tr><td>Reference outputs from a validated run</td><td>partly</td><td>Recordings capture today&#x27;s answers; a teammate reviews <code>.review.md</code> and sets <code>approved: true</code></td></tr><tr><td>LLM judge from a different model family</td><td>yes</td><td><code>--judge auto</code>, <code>--threshold 0.85</code></td></tr><tr><td>Scheduled drift runs &amp; CI gate at 0.90</td><td>yes</td><td><code>precut drift</code>, <code>--gate 0.90</code>, weekly GitHub workflow created by <code>init</code></td></tr><tr><td>Canary ramp with stable user bucketing</td><td>yes</td><td>Deterministic user hashing in runtime + <code>rollout start/advance/status</code></td></tr><tr><td>Zero-deploy rollback</td><td>yes</td><td><code>precut rollout rollback</code> hot-reloads <code>precut.json</code> on the next request</td></tr><tr><td>Provider-diverse fallback chain</td><td>yes</td><td>Runtime <code>Client</code> automatically fails over on HTTP 404/410 or timeouts</td></tr><tr><td>Version prompts per model</td><td>yes</td><td><code>prompts</code> map in <code>precut.json</code>; isolated testing with <code>run --prompt</code></td></tr></tbody></table></div>
+
+<p><b><a href="https://tianpan.co/blog/2026/04/20/model-deprecation-systems-migration">Model Deprecation Is a Systems Migration</a></b></p>
+<div class="tablewrap"><table><thead><tr><th>issue or practice</th><th>covered</th><th>how PreCut handles it</th></tr></thead><tbody><tr><td>Behavior changes &amp; token blowups</td><td>yes</td><td>Changed/format verdicts, output-token multiplier, projected monthly spend</td></tr><tr><td>Output schema drift &amp; silent parser breaks</td><td>yes</td><td>Type-aware comparison, <code>--expect</code> contracts, live contract checks</td></tr><tr><td>Refusal-rate changes at scale</td><td>yes</td><td>Refusal verdicts broken down by request type in rehearsals, canary, and monitor</td></tr><tr><td>Tokenizer drift</td><td>yes</td><td>Input token counts compared side-by-side against today&#x27;s model</td></tr><tr><td>Context rot on long inputs</td><td>partly</td><td>Failures broken down by input length</td></tr><tr><td>Prompt incompatibility</td><td>yes</td><td><code>--prompt</code> isolation and per-model prompts in <code>precut.json</code></td></tr><tr><td>Invisible downstream effects</td><td>partly</td><td><code>--check file.py:fn</code> runs your custom validation code on every answer</td></tr><tr><td>Keep old endpoint as fallback for 2 weeks</td><td>yes</td><td><code>rollout finish</code> automatically keeps the retiring model as fallback #1</td></tr><tr><td>Downstream business metrics (revenue, churn)</td><td>no</td><td>Not visible to PreCut; watch those in your own analytics</td></tr></tbody></table></div>
+
+<h2 id="python-api"><a class="anchor" href="#python-api" aria-label="Link to this section">#</a>Python API</h2>
+<p>Prefer driving PreCut directly from a Python script instead of the command line? Every CLI command has a Python equivalent:</p>
+<pre><button class="copy">copy</button><code>import precut as rh
+
+m = rh.find("gpt-4.1-mini")
+print(m.retires, rh.successor_of(m).api_id)            # 2027-01-14 gpt-6-luna
+
+cases = rh.load_cases(".precut/golden.jsonl", approved_only=True)
+res = rh.rehearse(cases, m, [rh.resolve("successor", m),
+                             rh.resolve("Qwen/Qwen3-235B-A22B-Instruct-2507@nebius", m)])
+for r in res["candidates"]:
+    print(r.target.label, r.pass_rate, rh.verdict(r, res["noise"]))</code></pre>
+
+<h2 id="reference"><a class="anchor" href="#reference" aria-label="Link to this section">#</a>Settings &amp; keys</h2>
+<div class="tablewrap"><table><thead><tr><th>environment variable</th><th>what it controls</th></tr></thead><tbody>
+<tr><td><code>OPENAI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>NEBIUS_API_KEY</code>, <code>OPENROUTER_API_KEY</code>, …</td><td>Your existing provider API keys (PreCut reads them automatically)</td></tr>
+<tr><td><code>PRECUT_BASE_URL_&lt;HOST&gt;</code></td><td>Point a provider to a custom proxy, gateway, or Azure endpoint</td></tr>
+<tr><td><code>PRECUT_DIR</code>, <code>PRECUT_SAMPLE</code>, <code>PRECUT_MAX</code>, <code>PRECUT_OFF</code></td><td>Change folder location, sampling rate (e.g. <code>0.1</code> = 10%), max recordings, or disable recording</td></tr>
+<tr><td><code>PRECUT_PRICES</code>, <code>PRECUT_OFFLINE</code></td><td>Use a local model catalog file without touching the internet</td></tr>
+</tbody></table></div>
+<p>Supported hosts: OpenAI, Anthropic, Google, Nebius, OpenRouter, Together, Fireworks, Groq, DeepInfra, Cerebras, SambaNova, Novita, Hyperbolic, Mistral, xAI, DeepSeek.</p>
+
+<h2 id="limits"><a class="anchor" href="#limits" aria-label="Link to this section">#</a>Limits</h2>
+<ul>
+  <li>Retirement dates and successors come from LiteLLM&#x27;s community-maintained catalog: usually accurate, not an official SLA. Always confirm critical cut-off dates with your provider.</li>
+  <li>Automated checks and LLM judges catch formatting and content regressions, but a human should still skim the changed examples before launching.</li>
+  <li>The runtime client supports standard chat completions. Streaming, image inputs, and structured tool-call diffs are not supported yet.</li>
+</ul>
+<p>MIT licence.</p></article></div>
