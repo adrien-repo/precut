@@ -142,7 +142,13 @@ def cmd_status(a):
     from . import cases as C, ops
     from .runtime import check_route, is_pinned, pinned_alternative
     from .scan import scan, status
-    hits = scan(a.path)
+    from .scan import TooBig
+    try:
+        hits = scan(a.path)
+    except TooBig:
+        print(f"Stopped: {Path(a.path).resolve()} holds more than 20,000 code files, so it is probably not a single project.\n"
+              "Run `precut status` inside your project folder, or pass it: precut status path/to/project", file=sys.stderr)
+        return 2
     rows = status(hits)
     rec = C.models_in(a.recordings)
     if not rows and not rec:

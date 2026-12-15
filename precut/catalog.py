@@ -74,6 +74,9 @@ def _fetch(refresh: bool) -> Path | None:
         return path if path.exists() else None
     try:
         CACHE.mkdir(parents=True, exist_ok=True)
+        if os.environ.get("PRECUT_QUIET") != "1":
+            import sys
+            print("Downloading the model catalog (about 6 MB, once a day)...", file=sys.stderr)
         with urllib.request.urlopen(PRICES_URL, timeout=20) as r:
             path.write_bytes(r.read())
     except Exception:
@@ -100,6 +103,15 @@ def load(refresh: bool = False) -> dict[str, Model]:
     return out
 
 
+@lru_cache(maxsize=1)
+def _index() -> tuple[dict, dict]:
+    by_name, by_api = {}, {}
+    for m in load().values():
+        by_name.setdefault(m.name, []).append(m)
+        by_api.setdefault(m.api_id, []).append(m)
+    return by_name, by_api
+
+
 def find(name: str, host: str | None = None) -> Model | None:
     """Resolve a model string as written in code ('gpt-4o', 'nebius/Qwen/...', 'claude-3-5-haiku-20241022')."""
     cat = load()
@@ -107,8 +119,8 @@ def find(name: str, host: str | None = None) -> Model | None:
         return cat[name]
     if host and f"{host}/{name}" in cat:
         return cat[f"{host}/{name}"]
-    c = canonical(name)
-    hits = [m for m in cat.values() if m.name == c or m.api_id == name]
+    by_name, by_api = _index()
+    hits = list({id(m): m for m in by_name.get(canonical(name), []) + by_api.get(name, [])}.values())
     if host:
         hits = [m for m in hits if m.host == host] or hits
     if not hits:

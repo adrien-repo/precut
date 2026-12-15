@@ -1,7 +1,9 @@
 """Find which models your code uses, and when they retire."""
 from __future__ import annotations
 
+import os
 import re
+import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +12,34 @@ from . import catalog
 
 EXTS = {".py", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".go", ".rb", ".java", ".kt", ".rs", ".php",
         ".yaml", ".yml", ".json", ".toml", ".env", ".ini", ".cfg", ".sh", ".ipynb", ".md"}
-SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".precut", "site-packages"}
+SKIP_DIRS = {"node_modules", "venv", "env", "__pycache__", "dist", "build", "site-packages", "target",
+             "anaconda3", "miniconda3", "Anaconda3", "Miniconda3", "envs", "pkgs", "AppData", "Library",
+             "Applications", "Downloads", "Pictures", "Music", "Videos", "Movies"}
+LOCKFILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Pipfile.lock",
+             "composer.lock", "Cargo.lock", "uv.lock"}
+MAX_FILES = 20_000
+
+
+class TooBig(Exception):
+    """The folder holds more than one project (e.g. a home folder)."""
+
+
+def files(root: Path):
+    """Code files under root, never entering dependency, environment or hidden folders."""
+    if root.is_file():
+        yield root
+        return
+    n = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and (not d.startswith(".") or d == ".github")
+                       and not os.path.exists(os.path.join(dirpath, d, "pyvenv.cfg"))
+                       and not os.path.exists(os.path.join(dirpath, d, "conda-meta"))]
+        for f in filenames:
+            if os.path.splitext(f)[1] in EXTS and f not in LOCKFILES:
+                n += 1
+                if n > MAX_FILES:
+                    raise TooBig(root)
+                yield Path(dirpath, f)
 QUOTED = re.compile(r"""["'`]([A-Za-z0-9][A-Za-z0-9._:/@\-]{2,120})["'`]""")
 BARE = re.compile(r"""(?:model|MODEL|model_name|deployment)\s*[=:]\s*([A-Za-z0-9][A-Za-z0-9._:/@\-]{2,120})""")
 
@@ -31,10 +60,9 @@ def scan(root: str = ".", max_bytes: int = 2_000_000) -> list[Hit]:
     """Every string in the code that names a model in the catalog."""
     hits, cache = [], {}
     rootp = Path(root)
-    files = [rootp] if rootp.is_file() else [
-        p for p in rootp.rglob("*") if p.is_file() and p.suffix in EXTS
-        and not any(part in SKIP_DIRS for part in p.parts)]
-    for p in files:
+    if rootp.resolve() == Path.home().resolve() and os.environ.get("PRECUT_QUIET") != "1":
+        print("Note: this is your home folder. Run precut inside a project folder for a faster scan.", file=sys.stderr)
+    for p in files(rootp):
         try:
             if p.stat().st_size > max_bytes:
                 continue
