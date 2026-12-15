@@ -1,5 +1,6 @@
 # PreCut
 https://adrienlafeuille.com/precut/
+https://github.com/adrien-repo/precut/blob/main/precut_test_drive.ipynb
 
 **Cut over before your model is cut off.** PreCut checks if the AI models in your code are about to retire, tests the replacement on your own real traffic before users see it, and lets you switch gradually with a one-command undo button.
 
