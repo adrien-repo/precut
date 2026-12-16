@@ -162,7 +162,10 @@ def test_site_builds(tmp_path):
                          capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
     assert out.returncode == 0, out.stderr[-600:]
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
-    assert "<!--STEPS-->" not in page and "precut status" in page and 'id="data-catalog"' in page
+    assert "<!--STEPS-->" not in page and "<!--HELP-->" not in page and "precut status" in page and 'id="data-catalog"' in page
+    import html as _h
+    from precut.cli import commands_text
+    assert _h.escape(commands_text()) in page                              # Get started shows `precut help` verbatim
 
 
 def test_length_cutoffs_are_saved_and_reusable(tmp_path):

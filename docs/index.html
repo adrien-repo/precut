@@ -510,6 +510,52 @@ Decision: HOLD: 24.0 more hour(s) at 20% before advancing
 <pre><button class="copy">copy</button><code>precut rollout rollback --route ticket-triage</code></pre>
 <pre class="out"><span class="outlabel">output</span><code>route ticket-triage: mode canary, canary 0%, primary gpt-4.1-mini-2025-04-14@openai.
 Running apps pick this up on their next call (no deploy).</code></pre></div>
+<div class="step" id="all-commands-start"><div class="step-text"><span class="step-n">?</span><h3>Every command</h3><p>One list in your terminal; <code>precut help COMMAND</code> shows the options of one command.</p></div><pre><button class="copy">copy</button><code>precut help</code></pre><pre class="out"><span class="outlabel">output</span><code>PreCut: cut over before your model is cut off.
+
+Try it
+  precut demo
+      record and rehearse on stand-in models: no API key, no cost
+
+Know what retires
+  precut status [PATH] [--fail-within 60] [--ics FILE]
+      models in your code: retirements, successors, unknown names, pinning
+  precut calendar [--days 90] [--search NAME] [--hosts openai anthropic]
+      upcoming retirements; a name search also shows models already retired
+  precut plan MODEL [--ics FILE]
+      a dated migration plan working back from the shut-off date
+
+Record and prepare
+  precut init [PATH]
+      create precut.json (one routing table) and a weekly CI check
+  precut golden [--size 300]
+      turn recordings into a balanced test set for someone to review
+
+Rehearse
+  precut run -m MODEL -c successor -c MODEL@HOST [--judge auto] [--prompt FILE]
+      replay real requests on candidates: verdicts by bucket, cost per month
+  precut drift -m MODEL --cases golden.jsonl [--gate 0.90]
+      today&#x27;s model against its own reference answers (CI)
+  precut export -m MODEL -c successor --out promptfooconfig.yaml
+      write a promptfoo config from your recorded requests
+
+Switch
+  precut rollout ACTION [--route NAME]
+      ACTION: shadow, start, status, advance, rollback or finish
+  precut swap OLD NEW[@host] [PATH] [--write]
+      change a model name across code that names it directly
+  precut monitor [--days 30]
+      after the switch: refusals, contract failures, tokens, latency
+
+Maintenance
+  precut update
+      refresh the model catalog (otherwise refreshed once a day)
+  precut site OUTDIR
+      build the single-file demo page
+  precut help [COMMAND]
+      this list, or the options of one command
+
+Recording is one line in your app, not a command: import precut.record
+Options of one command: precut help COMMAND (or precut COMMAND --help).</code></pre></div>
     <div class="next">
       <button class="go" data-goto="check">Check my code</button>
       <button class="ghost" data-goto="calendar">See what retires soon</button>

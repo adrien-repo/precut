@@ -165,11 +165,21 @@ def _steps() -> str:
     return "\n".join(out)
 
 
+def _help() -> str:
+    """`precut help` and its exact console output, from the same list the command line uses."""
+    from ..cli import commands_text
+    return ('''<div class="step" id="all-commands-start"><div class="step-text"><span class="step-n">?</span><h3>Every command</h3>'''
+            '''<p>One list in your terminal; <code>precut help COMMAND</code> shows the options of one command.</p></div>'''
+            '''<pre><button class="copy">copy</button><code>precut help</code></pre>'''
+            f'''<pre class="out"><span class="outlabel">output</span><code>{H.escape(commands_text())}</code></pre></div>''')
+
+
 def build(outdir: str) -> Path:
     from ..catalog import _fetch
     here = Path(__file__).parent
     page = (here / "index.html").read_text(encoding="utf-8")
     page = page.replace("<!--STEPS-->", _steps())
+    page = page.replace("<!--HELP-->", _help())
     docs, readme = here / "docs.html", here / "README.md"
     if docs.exists():                       # hand-edited Docs tab, as published in docs/index.html
         page = page.replace("<!--DOCS-->", docs.read_text(encoding="utf-8"))
