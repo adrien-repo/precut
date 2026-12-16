@@ -40,8 +40,13 @@ def files(root: Path):
                 if n > MAX_FILES:
                     raise TooBig(root)
                 yield Path(dirpath, f)
-QUOTED = re.compile(r"""["'`]([A-Za-z0-9][A-Za-z0-9._:/@\-]{2,120})["'`]""")
-BARE = re.compile(r"""(?:model|MODEL|model_name|deployment)\s*[=:]\s*([A-Za-z0-9][A-Za-z0-9._:/@\-]{2,120})""")
+TOKEN = re.compile(r"""[A-Za-z0-9][A-Za-z0-9._:/@\-]{2,120}""")
+# Names that look like a model even when the catalog no longer lists them (e.g. long-retired IDs).
+MODEL_SHAPED = re.compile(
+    r"""^(?:[\w.-]+/)*(?:gpt-|chatgpt-|o[1-9](?:-|$)|text-(?:davinci|curie|babbage|ada)|davinci|code-davinci|"""
+    r"""claude-|claude\d|anthropic\.claude|gemini-|palm-?2|chat-bison|text-bison|codechat-bison|llama|meta-llama|"""
+    r"""mistral|mixtral|ministral|codestral|magistral|command(?:-|$)|grok-|deepseek|qwen|phi-\d|jamba|"""
+    r"""titan-|nova-|kimi|glm-|gemma)""", re.I)
 
 
 @dataclass
@@ -52,13 +57,37 @@ class Hit:
     line: int
 
 
+@dataclass
+class Unknown:
+    written: str          # looks like a model name, but the catalog does not list it
+    file: str
+    line: int
+
+
 def _looks_like_model(s: str) -> bool:
     return bool(re.search(r"\d", s)) and not s.startswith(("http", "/", "./")) and " " not in s
 
 
+def _tokens(line: str):
+    """Every word-like token on the line, whatever key or syntax surrounds it (YAML, env, code, prose)."""
+    for m in TOKEN.finditer(line):
+        t = m.group(0).rstrip(".:,-/")
+        if len(t) >= 3 and _looks_like_model(t):
+            yield t
+
+
+def model_shaped(s: str) -> bool:
+    return bool(MODEL_SHAPED.match(s)) and bool(re.search(r"\d", s))
+
+
 def scan(root: str = ".", max_bytes: int = 2_000_000) -> list[Hit]:
     """Every string in the code that names a model in the catalog."""
-    hits, cache = [], {}
+    return scan_all(root, max_bytes)[0]
+
+
+def scan_all(root: str = ".", max_bytes: int = 2_000_000) -> tuple[list[Hit], list[Unknown]]:
+    """Catalog hits, plus model-shaped names the catalog does not know (possibly long retired)."""
+    hits, unknown, cache = [], [], {}
     rootp = Path(root)
     if rootp.resolve() == Path.home().resolve() and os.environ.get("PRECUT_QUIET") != "1":
         print("Note: this is your home folder. Run precut inside a project folder for a faster scan.", file=sys.stderr)
@@ -70,22 +99,34 @@ def scan(root: str = ".", max_bytes: int = 2_000_000) -> list[Hit]:
         except OSError:
             continue
         for n, line in enumerate(lines, 1):
-            for m in list(QUOTED.finditer(line)) + list(BARE.finditer(line)):
-                s = m.group(1)
-                if not _looks_like_model(s):
-                    continue
+            for s in _tokens(line):
                 if s not in cache:
                     cache[s] = catalog.find(s)
                 if cache[s]:
                     hits.append(Hit(cache[s], s, str(p), n))
-    # one hit per (file, line, string)
-    seen, out = set(), []
-    for h in hits:
-        k = (h.file, h.line, h.written)
-        if k not in seen:
-            seen.add(k)
-            out.append(h)
-    return out
+                elif model_shaped(s):
+                    unknown.append(Unknown(s, str(p), n))
+    # one entry per (file, line, string); a token that is part of a matched name is not "unknown"
+    def dedup(xs):
+        seen, out = set(), []
+        for h in xs:
+            k = (h.file, h.line, h.written)
+            if k not in seen:
+                seen.add(k)
+                out.append(h)
+        return out
+    hits = dedup(hits)
+    unknown = [u for u in dedup(unknown)
+               if not any((u.file, u.line) == (h.file, h.line) and u.written in h.written for h in hits)]
+    return hits, unknown
+
+
+def unknown_rows(unknown: list[Unknown]) -> list[dict]:
+    by = defaultdict(list)
+    for u in unknown:
+        by[u.written].append(u)
+    return [dict(model=w, uses=len(us), where=", ".join(sorted({f"{Path(u.file).name}:{u.line}" for u in us})[:4]))
+            for w, us in sorted(by.items())]
 
 
 def status(hits: list[Hit]) -> list[dict]:

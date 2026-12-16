@@ -84,9 +84,12 @@ def _flat(x, prefix=""):
 
 
 def _close_num(a, b, tol=0.005):
+    """Decimals within 0.5% match (rounding); whole numbers (IDs, counts, order numbers) must be equal."""
     try:
         a, b = float(a), float(b)
     except (TypeError, ValueError):
+        return a == b
+    if a.is_integer() and b.is_integer():
         return a == b
     return abs(a - b) <= tol * max(abs(a), abs(b), 1e-9)
 
@@ -156,3 +159,24 @@ def compare(baseline: str, candidate: str | None) -> dict:
         if v == "same":
             v = "close"
     return dict(verdict=v, similarity=round(sim, 3), length_ratio=ratio, note=note)
+
+
+def tool_text(calls: list, text: str = "") -> str:
+    """Tool calls as canonical JSON, so they are compared field by field like any structured answer.
+
+    calls: [{"name": ..., "arguments": dict or JSON string}, ...]
+    """
+    import json as _json
+    norm = []
+    for c in calls:
+        args = c.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = _json.loads(args)
+            except ValueError:
+                pass
+        norm.append({"name": c.get("name"), "arguments": args})
+    out = {"tool_calls": norm}
+    if text and text.strip():
+        out["text"] = text.strip()
+    return _json.dumps(out, sort_keys=True, ensure_ascii=False)

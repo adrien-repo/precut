@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from . import catalog
 from .cases import Case, daily_volume
-from .compare import RANK, compare
+from .compare import tool_text, RANK, compare
 from .hosts import HOSTS
 
 
@@ -87,6 +87,9 @@ def call(t: Target, request: dict, timeout: int = 120) -> dict:
             base = (os.environ.get(f"PRECUT_BASE_URL_{h.key.upper()}") or h.base_url or "https://api.anthropic.com").rstrip("/")
             r = _post(base + "/v1/messages", body, {"x-api-key": key, "anthropic-version": "2023-06-01"}, timeout)
             text = "".join(b.get("text", "") for b in r.get("content", []) if b.get("type") == "text")
+            uses = [b for b in r.get("content", []) if b.get("type") == "tool_use"]
+            if uses:
+                text = tool_text([{"name": b.get("name"), "arguments": b.get("input")} for b in uses], text)
             u = r.get("usage", {})
             tin, tout = u.get("input_tokens", 0), u.get("output_tokens", 0)
         else:
@@ -96,7 +99,11 @@ def call(t: Target, request: dict, timeout: int = 120) -> dict:
             body["model"] = t.model.api_id
             base = (os.environ.get(f"PRECUT_BASE_URL_{h.key.upper()}") or h.base_url or "https://api.openai.com/v1").rstrip("/")
             r = _post(base + "/chat/completions", body, {"Authorization": f"Bearer {key}"}, timeout)
-            text = (r.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+            msg = (r.get("choices") or [{}])[0].get("message", {})
+            text = msg.get("content") or ""
+            if msg.get("tool_calls"):
+                text = tool_text([{"name": (c.get("function") or {}).get("name"),
+                                   "arguments": (c.get("function") or {}).get("arguments")} for c in msg["tool_calls"]], text)
             u = r.get("usage", {}) or {}
             tin, tout = u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
     except urllib.error.HTTPError as e:
@@ -196,7 +203,9 @@ def rehearse(cases: list[Case], baseline: catalog.Model | None, targets: list[Ta
              noise_floor: int = 30, concurrency: int = 4, progress=None, volume: float | None = None,
              checks=None, judge=None, threshold: float = 0.85) -> dict:
     """checks: list of f(case, text) -> (ok, msg); judge: a Target from another model family."""
-    from .harness import judge as run_judge, run_checks
+    from .harness import assign_buckets, judge as run_judge, run_checks
+    if any("bucket" not in c.meta for c in cases):
+        assign_buckets(cases)
     base_pass = {c.id: run_checks(checks, c, c.output)[0] for c in cases} if checks else {}
     """Run every case on every target, plus the baseline on a sample (its own noise)."""
     jobs = [(t, c) for t in targets for c in cases]
@@ -277,8 +286,34 @@ def _inflation(res: Result, noise: Result | None) -> str:
     return ("; " + "; ".join(notes)) if notes else ""
 
 
-def verdict(res: Result, noise: Result | None, gate: float = 0.90) -> tuple[str, str]:
-    """('safe' | 'review' | 'risky', reason). Judged against today's model's own variability."""
+def verdict(res: Result, noise: Result | None, gate: float = 0.90, floor: int = 5) -> tuple[str, str]:
+    """('safe' | 'review' | 'risky', reason). Judged against today's model's own variability,
+    overall and then bucket by bucket, so a weak or thin bucket cannot hide inside a good average."""
+    v, why = _overall(res, noise, gate)
+    if v == "risky" or res.target.role == "baseline":
+        return v, why
+    from .harness import bucket_stats
+    stats = bucket_stats(res.outcomes, floor)
+    if len(stats) <= 1 and not any(b["thin"] for b in stats):
+        return v, why
+    judged = res.judged or res.newly_failing or any(o.check_msgs for o in res.outcomes)
+    bar = gate if judged else min(gate, (noise.ok if noise and noise.outcomes else 1.0) - 0.03)
+    weak = [b for b in stats if not b["thin"] and b["pass_rate"] < bar]
+    thin = [b for b in stats if b["thin"]]
+    notes = []
+    if weak:
+        notes.append("weak bucket(s): " + "; ".join(f"{b['bucket']} {b['pass_rate']:.0%} pass ({b['cases']} cases)" for b in weak[:3]))
+    if thin:
+        notes.append(f"{len(thin)} bucket(s) with fewer than {floor} cases, too few to judge: "
+                     + "; ".join(f"{b['bucket']} ({b['cases']})" for b in thin[:3]))
+    if not notes:
+        return v, why
+    if any(b["pass_rate"] < bar - 0.25 for b in weak):
+        return "risky", why + "; " + "; ".join(notes)
+    return "review", why + "; " + "; ".join(notes)
+
+
+def _overall(res: Result, noise: Result | None, gate: float = 0.90) -> tuple[str, str]:
     infl = _inflation(res, noise)
     if res.share("error") > 0.2:
         return "risky", f"{res.share('error'):.0%} of calls failed" + infl

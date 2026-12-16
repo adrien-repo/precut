@@ -37,6 +37,104 @@ def length_bucket(c: Case) -> str:
     return "short (<2k chars)" if n < 2000 else "medium (2k-20k)" if n < 20000 else "long (>20k)"
 
 
+# ---- buckets: length quartile x tool use x structured output ------------------------------
+#
+# A day of traffic is mostly the common path; migrations break in the tail (long contexts, the
+# rare tool call, structured output). Buckets keep those cases in the sample and judge them apart.
+
+def _size(c: Case) -> int:
+    return len(json.dumps(c.request.get("messages", ""), ensure_ascii=False))
+
+
+def uses_tools(c: Case) -> bool:
+    return bool(c.request.get("tools")) or (c.output or "").lstrip().startswith('{"tool_calls"')
+
+
+def structured(c: Case) -> bool:
+    if c.request.get("response_format"):
+        return True
+    t = (c.output or "").strip()
+    if t.startswith('{"tool_calls"'):
+        return False                                  # a tool call, counted by uses_tools()
+    if t.startswith("```"):
+        t = t.strip("`").split("\n", 1)[-1]
+    if not t[:1] in "{[":
+        return False
+    try:
+        json.loads(t)
+        return True
+    except ValueError:
+        return False
+
+
+def length_edges(cases: list[Case]) -> list[int]:
+    """Quartile boundaries (characters) of the request sizes in this set."""
+    sizes = sorted(_size(c) for c in cases) or [0]
+    return [sizes[min(len(sizes) - 1, int(len(sizes) * q))] for q in (0.25, 0.5, 0.75)]
+
+
+def bucket(c: Case, edges: list[int]) -> str:
+    n = _size(c)
+    q = 1 + sum(n > e for e in edges)
+    lo = 0 if q == 1 else edges[q - 2] + 1
+    span = f"<= {edges[0]:,}" if q == 1 else f"> {edges[2]:,}" if q == 4 else f"{lo:,}-{edges[q - 1]:,}"
+    name = f"length Q{q} ({span} chars)"
+    if uses_tools(c):
+        name += " + tools"
+    if structured(c):
+        name += " + structured"
+    return name
+
+
+def assign_buckets(cases: list[Case], edges: list[int] | None = None) -> list[int]:
+    """Writes case.meta['bucket'] on every case; returns the length edges used."""
+    edges = edges or length_edges(cases)
+    for c in cases:
+        c.meta["bucket"] = bucket(c, edges)
+    return edges
+
+
+def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7) -> list[Case]:
+    """Up to per_bucket cases from each bucket (rare buckets keep all of theirs), then at most total,
+    taken round-robin so every bucket stays represented. Buckets come from the whole recorded set."""
+    assign_buckets(cases)
+    groups = defaultdict(list)
+    for c in cases:
+        groups[c.meta["bucket"]].append(c)
+    rnd = random.Random(seed)
+    for v in groups.values():
+        rnd.shuffle(v)
+    if per_bucket:
+        groups = {k: v[:per_bucket] for k, v in groups.items()}
+    picked, i = [], 0
+    cap = total or sum(len(v) for v in groups.values())
+    while len(picked) < cap:
+        added = False
+        for k in sorted(groups):
+            if i < len(groups[k]) and len(picked) < cap:
+                picked.append(groups[k][i])
+                added = True
+        if not added:
+            break
+        i += 1
+    return picked
+
+
+def bucket_stats(outcomes, floor: int = 5) -> list[dict]:
+    """Per bucket: cases, pass rate, whether there are too few to judge, the worst examples."""
+    from .compare import RANK
+    groups = defaultdict(list)
+    for o in outcomes:
+        groups[o.case.meta.get("bucket") or "all"].append(o)
+    out = []
+    for k, os_ in sorted(groups.items()):
+        failing = sorted((o for o in os_ if not o.passed),
+                         key=lambda o: (-RANK.get(o.verdict, 0), o.judge_score if o.judge_score is not None else o.similarity))
+        out.append(dict(bucket=k, cases=len(os_), pass_rate=sum(o.passed for o in os_) / len(os_),
+                        thin=len(os_) < floor, worst=failing[:3]))
+    return out
+
+
 def golden(cases: list[Case], size: int = 300, seed: int = 11) -> list[Case]:
     """Stratified sample: every request type and length bucket represented, rare ones kept."""
     strata = defaultdict(list)

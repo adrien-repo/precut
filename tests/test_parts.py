@@ -19,6 +19,8 @@ ROOT = Path(__file__).parent.parent
     ("8,492,014", "8492014", "same"),
     ("8492014", "The 7-digit order number is 8492014.", "format"),
     ("4057127", "9910422", "changed"),
+    ("8492014", "8492015", "changed"),                       # IDs: no tolerance on whole numbers
+    ("12.345", "12.35", "same"),                             # decimals: rounding tolerated
     ("billing", "Billing.", "same"),
     ("billing", "This ticket is about billing.", "format"),
     ("billing", "login", "changed"),

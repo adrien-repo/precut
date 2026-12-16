@@ -39,7 +39,10 @@ def _add_rehearsal_args(r):
     r.add_argument("--candidate", "-c", action="append", default=[], help="'successor', 'model', or 'model@host' (repeatable)")
     r.add_argument("--cases", default=".precut/recordings.jsonl", help="recordings, golden set, or your own JSONL/CSV")
     r.add_argument("--approved-only", action="store_true", help="only golden cases marked approved")
-    r.add_argument("--samples", type=int, default=300)
+    r.add_argument("--samples", type=int, default=300, help="at most this many cases in total")
+    r.add_argument("--per-bucket", type=int, default=40,
+                   help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap")
+    r.add_argument("--bucket-floor", type=int, default=5, help="a bucket with fewer cases cannot pass as safe")
     r.add_argument("--noise", type=int, default=30, help="re-run today's model on N cases (0 = skip)")
     r.add_argument("--judge", help="'auto' (another model family than those compared) or MODEL@HOST")
     r.add_argument("--threshold", type=float, default=0.85, help="judge score needed to pass (0-1)")
@@ -68,6 +71,9 @@ def _expect(s):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="precut", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    dm = sub.add_parser("demo", help="try record + rehearse on stand-in models: no API key, no cost")
+    dm.add_argument("--dir", default="precut_demo")
 
     s = sub.add_parser("status", help="models in your code: retirements, pinning, fallbacks")
     s.add_argument("path", nargs="?", default=".")
@@ -137,27 +143,36 @@ def cmd_update(a):
     print(f"{len(n):,} models loaded; {sum(1 for m in n.values() if m.retires):,} with a retirement date.")
 
 
+def cmd_demo(a):
+    from . import demo
+    demo.run(a.dir)
+
+
 def cmd_status(a):
     from pathlib import Path
     from . import cases as C, ops
     from .runtime import check_route, is_pinned, pinned_alternative
-    from .scan import scan, status
-    from .scan import TooBig
+    from .scan import TooBig, scan_all, status, unknown_rows
     try:
-        hits = scan(a.path)
+        hits, unknown = scan_all(a.path)
     except TooBig:
         print(f"Stopped: {Path(a.path).resolve()} holds more than 20,000 code files, so it is probably not a single project.\n"
               "Run `precut status` inside your project folder, or pass it: precut status path/to/project", file=sys.stderr)
         return 2
-    rows = status(hits)
+    rows, unk = status(hits), unknown_rows(unknown)
     rec = C.models_in(a.recordings)
-    if not rows and not rec:
-        print("No known model names found in this code.")
+    if not rows and not rec and not unk:
+        print("No model names found in this code.")
         return
-    print(f"  {'model':<34} {'retires':<11} {'in':<18} {'official successor':<34} {'price':>6}  where")
-    for x in rows:
-        print(f"  {x['model'][:34]:<34} {x['retires'] or '-':<11} {_when(x['days_left']):<18} "
-              f"{(x['successor'] or '-')[:34]:<34} {x['price_change'] or '':>6}  {x['where']}")
+    if rows:
+        print(f"  {'model':<34} {'retires':<11} {'in':<18} {'official successor':<34} {'price':>6}  where")
+        for x in rows:
+            print(f"  {x['model'][:34]:<34} {x['retires'] or '-':<11} {_when(x['days_left']):<18} "
+                  f"{(x['successor'] or '-')[:34]:<34} {x['price_change'] or '':>6}  {x['where']}")
+    if unk:
+        print("\nNot in catalog, may already be retired (check with the provider):")
+        for x in unk:
+            print(f"  {x['model'][:52]:<52}  {x['where']}")
     if rec:
         print("\nRecorded calls (your rehearsal set): " + ", ".join(f"{k} ({v})" for k, v in rec.items()))
     advice = []
@@ -199,7 +214,20 @@ def cmd_status(a):
 def cmd_calendar(a):
     rows = catalog.upcoming(a.days, a.hosts)
     if a.search:
-        rows = [m for m in rows if a.search.lower() in m.id.lower()]
+        q = a.search.lower()
+        rows = [m for m in rows if q in m.id.lower()]
+        # a name search also shows models that already retired, so nobody reads "nothing" as "safe"
+        gone = sorted((m for m in catalog.load().values() if q in m.id.lower() and m.retires
+                       and m.days_left() is not None and m.days_left() < 0
+                       and (not a.hosts or m.host in a.hosts)), key=lambda m: m.retires)
+        for m in gone:
+            s = catalog.successor_of(m)
+            print(f"  {m.retires}  RETIRED {-m.days_left()}d ago  {m.id[:50]:<50} -> {s.id if s else '(no successor listed)'}")
+        if not rows and not gone and not any(q in m.id.lower() for m in catalog.load().values()):
+            from .scan import model_shaped
+            print(f"'{a.search}' is not in the catalog." + (" It may already be retired: check with the provider."
+                                                          if model_shaped(a.search) else ""))
+            return
     for m in rows:
         s = catalog.successor_of(m)
         print(f"  {m.retires}  {_when(m.days_left()):>6}  {m.id[:58]:<58} -> {s.id if s else '(no successor listed)'}")
@@ -264,9 +292,13 @@ def _prepare(a, drift=False):
             sys.exit("Say which model you use today: --model NAME")
         model = max(rec, key=rec.get)
     base = catalog.find(model.partition("@")[0], model.partition("@")[2] or None)
-    cs = C.load(a.cases, model=None if a.approved_only else model, limit=a.samples, approved_only=a.approved_only)
-    if not cs:
+    allc = C.load(a.cases, model=None if a.approved_only else model, approved_only=a.approved_only)
+    if not allc:
         sys.exit(f"No cases for {model} in {a.cases}" + (" marked approved." if a.approved_only else "."))
+    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples)
+    nb = len({c.meta["bucket"] for c in cs})
+    print(f"Sample: {len(cs)} of {len(allc)} recorded requests, across {nb} bucket(s) "
+          "(length quartile x tools x structured output; rare buckets kept whole).")
     if drift:
         if not base:
             sys.exit(f"Unknown model {model}")
@@ -315,6 +347,7 @@ def _execute(a, drift=False):
                    checks=checks, judge=judge, threshold=a.threshold,
                    progress=lambda d_, n: print(f"\r  {d_}/{n} calls", end="", file=sys.stderr))
     print(file=sys.stderr)
+    res["gate"], res["floor"] = a.gate, a.bucket_floor
     print(text(res))
     files = save(res, a.out)
     print(f"\nReport: {files['html']}  (also .md and .json)")

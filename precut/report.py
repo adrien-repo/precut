@@ -19,7 +19,7 @@ def rows(r: dict) -> list[dict]:
     base_cost = r["baseline_cost_per_call"]
     vol = r["daily_volume"]
     for res in ([r["noise"]] if r["noise"] else []) + r["candidates"]:
-        v, why = verdict(res, r["noise"]) if res.target.role != "baseline" else ("-", "how much today's model varies on its own")
+        v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5)) if res.target.role != "baseline" else ("-", "how much today's model varies on its own")
         cpc = res.cost_per_call
         out.append(dict(
             pass_rate=res.pass_rate, newly_failing=res.newly_failing,
@@ -74,9 +74,9 @@ def text(r: dict) -> str:
     drift = [x for x in extra if x["input_ratio"] and abs(x["input_ratio"] - 1) >= 0.1]
     for x in drift:
         lines.append(f"Tokenizer drift: {x['model']} counts the same prompts as {x['input_ratio']:.2f}x the input tokens.")
-    from .harness import category, length_bucket
+    from .harness import bucket_stats, category
     for res in r["candidates"]:
-        v, why = verdict(res, r["noise"])
+        v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5))
         lines.append(f"{res.target.label}: {v.upper()}: {why}")
         for o in worst(res, 3):
             if RANK[o.verdict] >= 2 or o.newly_failing or (o.judge_score is not None and not o.passed):
@@ -87,9 +87,14 @@ def text(r: dict) -> str:
         if len({category(o.case) for o in res.outcomes}) > 1 and cats:
             lines.append("    by request type: " + "; ".join(f"{k} {f:.0%} failing" + (f", {rf:.0%} refusals" if rf else "")
                                                        for k, n, f, rf in cats[:4]))
-        lens = [b for b in breakdown(res, length_bucket) if b[2] > 0]
-        if len({length_bucket(o.case) for o in res.outcomes}) > 1 and lens:
-            lines.append("    by length: " + "; ".join(f"{k} {f:.0%} failing" for k, n, f, rf in lens))
+        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        if len(bs) > 1 or any(b["thin"] for b in bs):
+            lines.append("    buckets:")
+            for b in bs:
+                lines.append(f"      {b['bucket']:<44} {b['cases']:>4} cases  {b['pass_rate']:>4.0%} pass"
+                             + ("  (too few to judge)" if b["thin"] else ""))
+                for o in b["worst"][:2]:
+                    lines.append(f"        worst: [{o.verdict}] {(o.note or '')[:70]}  case {o.case.id}")
     return "\n".join(lines)
 
 
@@ -109,15 +114,23 @@ def markdown(r: dict) -> str:
                    f"{x['error']:.0%} | {x['newly_failing']} | {'' if not x['input_ratio'] else format(x['input_ratio'], '.2f') + 'x'} | "
                    f"{x['tokens_out'] or 0:.0f} | {_m(x['cost_per_call'])} | "
                    f"{'' if x['cost_vs_today'] is None else format(x['cost_vs_today'], '+.0%')} | {_m(x['monthly'])} |")
-    from .harness import category, length_bucket
+    from .harness import bucket_stats, category
     for res in r["candidates"]:
-        v, why = verdict(res, r["noise"])
+        v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5))
         out += ["", f"## {res.target.label}: {v}", "", why, ""]
-        for title, key in (("By request type", category), ("By input length", length_bucket)):
-            b = breakdown(res, key)
-            if len(b) > 1:
-                out += [f"**{title}**", "", "| group | cases | not passing | refusals |", "|---|---|---|---|"]
-                out += [f"| {k} | {n} | {f:.0%} | {rf:.0%} |" for k, n, f, rf in b] + [""]
+        b = breakdown(res, category)
+        if len(b) > 1:
+            out += ["**By request type**", "", "| group | cases | not passing | refusals |", "|---|---|---|---|"]
+            out += [f"| {k} | {n} | {f:.0%} | {rf:.0%} |" for k, n, f, rf in b] + [""]
+        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        if len(bs) > 1 or any(x["thin"] for x in bs):
+            out += ["**By bucket** (length quartile × tools × structured output)", "",
+                    "| bucket | cases | pass | note |", "|---|---|---|---|"]
+            out += [f"| {x['bucket']} | {x['cases']} | {x['pass_rate']:.0%} | {'too few to judge' if x['thin'] else ''} |" for x in bs] + [""]
+            for x in bs:
+                for o in x["worst"][:2]:
+                    out += [f"*Worst in {x['bucket']}*: **{o.verdict}** {o.note or ''}", "",
+                            f"- today: `{(o.case.output or '')[:200]}`", f"- candidate: `{(o.text or '')[:200]}`", ""]
         for o in worst(res, 5):
             if RANK[o.verdict] < 2 and not o.newly_failing:
                 continue
@@ -144,7 +157,7 @@ def html_report(r: dict) -> str:
         for x in rs)
     blocks = []
     for res in r["candidates"]:
-        v, why = verdict(res, r["noise"])
+        v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5))
         ex = "".join(
             f"<div class='ex'><p><b>{e(o.verdict)}</b> {e(o.note or '')}"
             f"{e(' · judge ' + format(o.judge_score, '.2f') + ': ' + o.judge_reason) if o.judge_score is not None else ''}"
@@ -153,7 +166,16 @@ def html_report(r: dict) -> str:
             f"<p class='l'>today</p><pre>{e((o.case.output or '')[:600])}</pre>"
             f"<p class='l'>candidate</p><pre>{e((o.text or '')[:600])}</pre></div>"
             for o in worst(res, 5) if RANK[o.verdict] >= 2 or o.newly_failing)
-        blocks.append(f"<h2>{e(res.target.label)} <span style='color:{color[v]}'>{e(v)}</span></h2><p>{e(why)}</p>{ex or '<p>No differences worth showing.</p>'}")
+        from .harness import bucket_stats
+        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        btab = ""
+        if len(bs) > 1 or any(x["thin"] for x in bs):
+            btab = ("<p class='l'>by bucket (length quartile × tools × structured output)</p><table><tr><th>bucket</th><th>cases</th><th>pass</th><th>worst example</th></tr>"
+                    + "".join(f"<tr><td>{e(x['bucket'])}</td><td>{x['cases']}</td><td>{x['pass_rate']:.0%}"
+                              f"{' <i>(too few to judge)</i>' if x['thin'] else ''}</td>"
+                              f"<td>{e(((x['worst'][0].verdict + ': ' + (x['worst'][0].note or '') + ' → ' + (x['worst'][0].text or '')[:120]) if x['worst'] else ''))}</td></tr>"
+                              for x in bs) + "</table>")
+        blocks.append(f"<h2>{e(res.target.label)} <span style='color:{color[v]}'>{e(v)}</span></h2><p>{e(why)}</p>{btab}{ex or '<p>No differences worth showing.</p>'}")
     title = f"Rehearsal: {b.api_id}" if b else "Rehearsal"
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title><style>
@@ -177,5 +199,8 @@ def save(r: dict, out_dir: str = ".precut/reports") -> dict:
     files = {"md": p / f"rehearsal-{stamp}.md", "html": p / f"rehearsal-{stamp}.html", "json": p / f"rehearsal-{stamp}.json"}
     files["md"].write_text(markdown(r))
     files["html"].write_text(html_report(r))
-    files["json"].write_text(json.dumps(rows(r), indent=2, default=str))
+    from .harness import bucket_stats
+    buckets = {res.target.label: [{k: v for k, v in b.items() if k != "worst"} | {"worst_cases": [o.case.id for o in b["worst"]]}
+                                  for b in bucket_stats(res.outcomes, r.get("floor", 5))] for res in r["candidates"]}
+    files["json"].write_text(json.dumps({"models": rows(r), "buckets": buckets}, indent=2, default=str))
     return files

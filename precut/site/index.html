@@ -305,6 +305,14 @@
     .tl-bar { height:auto; flex-direction:column; } .tl-bar div { padding:8px; justify-content:start; place-items:center start; }
     .tl-bar div[style] { flex:none !important; }
   }
+  tr.gone td { color:var(--danger); } tr.gone td code { color:var(--danger); }
+  @media (max-width: 760px) {
+    nav.tabs { flex-wrap:wrap; overflow-x:visible; gap:2px 4px; }
+    nav.tabs button { padding:8px 10px; }
+    .pip button, pre .copy, .copy { font-size:14px; padding:8px 12px; min-height:36px; min-width:56px; }
+    pre .copy { top:4px; right:4px; }
+  }
+  @media (max-width: 480px) { .brand .sep, .brand .crumb { display:none; } }
 </style>
 <script>
 try { var t = localStorage.getItem("pq-theme") || "dark"; if (t !== "auto") document.documentElement.setAttribute("data-theme", t); }
@@ -476,7 +484,8 @@ catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
     <p class="meta">Paste code, a config file, or model names (the check runs in this page, nothing is sent anywhere).</p>
     <textarea id="code" spellcheck="false">client.chat.completions.create(model="gpt-4.1-mini", messages=msgs)
 SUMMARY_MODEL = "claude-3-7-sonnet-20250219"
-model: gemini-2.5-flash</textarea>
+llm: gemini-2.5-flash
+legacy_fallback: claude-2.1</textarea>
     <div class="row"><button class="go" id="checkgo">Check</button></div>
     <div id="checkout"></div>
   </section>
@@ -573,38 +582,61 @@ async function goLive(manual) {
 }
 
 // ---- check my code -------------------------------------------------------------------------
-const QUOTED = /["'`]([A-Za-z0-9][A-Za-z0-9._:\/@\-]{2,120})["'`]/g, BARE = /(?:model|MODEL|model_name|deployment)\s*[=:]\s*([A-Za-z0-9][A-Za-z0-9._:\/@\-]{2,120})/g;
+const TOKEN = /[A-Za-z0-9][A-Za-z0-9._:\/@\-]{2,120}/g;
+// names that look like a model even when the catalog no longer lists them (long-retired IDs)
+const MODEL_SHAPED = /^(?:[\w.-]+\/)*(?:gpt-|chatgpt-|o[1-9](?:-|$)|text-(?:davinci|curie|babbage|ada)|davinci|code-davinci|claude-|claude\d|anthropic\.claude|gemini-|palm-?2|chat-bison|text-bison|codechat-bison|llama|meta-llama|mistral|mixtral|ministral|codestral|magistral|command(?:-|$)|grok-|deepseek|qwen|phi-\d|jamba|titan-|nova-|kimi|glm-|gemma)/i;
+const modelShaped = s => MODEL_SHAPED.test(s) && /\d/.test(s);
+function tokens(line) {   // every token on the line, whatever key or syntax surrounds it
+  return [...line.matchAll(TOKEN)].map(m => m[0].replace(/[.:,\-\/]+$/, "")).filter(t => t.length >= 3 && /\d/.test(t) && !/^(https?|\/|\.\/)/.test(t));
+}
 function check() {
-  const found = new Map();
+  const found = new Map(), unknown = new Map();
   $("#code").value.split("\n").forEach((line, i) => {
-    const cands = [...line.matchAll(QUOTED), ...line.matchAll(BARE)].map(m => m[1]);
-    if (!cands.length && /^\s*[A-Za-z0-9][\w.:\/@\-]{2,120}\s*$/.test(line)) cands.push(line.trim());
-    for (const s of cands) { if (!/\d/.test(s)) continue; const m = find(s); if (m) (found.get(s) || found.set(s, { m, lines: [] }).get(s)).lines.push(i + 1); }
+    const hits = [];
+    for (const s of tokens(line)) { const m = find(s); if (m) { hits.push(s); (found.get(s) || found.set(s, { m, lines: [] }).get(s)).lines.push(i + 1); } }
+    for (const s of tokens(line)) if (!find(s) && modelShaped(s) && !hits.some(h => h.includes(s))) (unknown.get(s) || unknown.set(s, []).get(s)).push(i + 1);
   });
   const out = $("#checkout");
-  if (!found.size) { out.innerHTML = '<p class="meta">No known model names found.</p>'; return; }
+  if (!found.size && !unknown.size) { out.innerHTML = '<p class="meta">No model names found.</p>'; return; }
   const rows = [], advice = [];
   for (const [w, { m, lines }] of found) {
     const [date, , src] = retirement(m), d = daysLeft(date), s = successorOf(m);
     const pc = s && (3 * m.i + m.o) > 0 ? `${(((3 * s.i + s.o) / (3 * m.i + m.o) - 1) * 100).toFixed(0)}%` : "";
-    rows.push(`<tr><td><code>${esc(w)}</code></td><td>${date || "-"}</td><td>${when(d)}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td><td>${pc && !pc.startsWith("-") ? "+" + pc : pc}</td><td>${lines.join(", ")}</td></tr>`);
+    rows.push(`<tr><td><code>${esc(w)}</code></td><td>${date || "-"}</td><td>${when(d)}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td><td>${pc && !pc.startsWith("-") ? "+" + pc : pc}</td><td>${[...new Set(lines)].join(", ")}</td></tr>`);
     if (d != null && d < 0) advice.push(`<b>${esc(w)}</b> is listed as retired since ${date}${src && src !== (makerHost(w) || m.host) ? ` (date from ${esc(src)} listings)` : ""}. Calls may already fail.`);
     else if (d != null && d <= 90) advice.push(`<b>${esc(w)}</b> retires ${when(d)}: <code>precut plan ${esc(w)}</code>, then <code>precut run -m ${esc(w)} -c successor</code>.`);
     if (!isPinned(w)) advice.push(`<b>${esc(w)}</b> is an alias: its weights can change without notice. Pin a dated snapshot.`);
   }
-  out.innerHTML = `<div class="wrap"><table><thead><tr><th>model</th><th>retires</th><th>when</th><th>official successor</th><th>price change</th><th>line</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`
+  for (const w of unknown.keys()) advice.push(`<b>${esc(w)}</b> is not in the catalog. Long-retired models drop out of it, so this may already fail: check with the provider.`);
+  out.innerHTML = (rows.length ? `<div class="wrap"><table><thead><tr><th>model</th><th>retires</th><th>when</th><th>official successor</th><th>price change</th><th>line</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : "")
+    + (unknown.size ? `<h3 class="c-over" style="font-size:15px;margin:18px 0 6px">Not in catalog, may already be retired</h3><div class="wrap"><table><thead><tr><th>model</th><th>line</th></tr></thead><tbody>`
+       + [...unknown].map(([w, l]) => `<tr><td><code>${esc(w)}</code></td><td>${[...new Set(l)].join(", ")}</td></tr>`).join("") + "</tbody></table></div>" : "")
     + (advice.length ? `<div class="callout warning" style="margin-top:16px"><p class="callout-title">What to do</p>${advice.map(a => `<p>${a}</p>`).join("")}</div>` : "")
     + `<p class="meta">On your machine, <code>precut status</code> scans the whole repository and checks fallbacks and hard-coded IDs too.</p>`;
 }
 
 // ---- calendar ----------------------------------------------------------------------------------
+function calRow(m, retired) {
+  const s = successorOf(m), d = daysLeft(m.retires);
+  return `<tr${retired ? ' class="gone"' : ""}><td>${m.retires}</td><td><code>${esc(apiId(m))}</code></td><td>${esc(m.host)}</td><td>${when(d)}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td></tr>`;
+}
 function calendar() {
-  const days = +$("#caldays").value, q = $("#calq").value.toLowerCase(), all = $("#calhost").value === "all";
-  const rows = CAT.filter(m => { const d = daysLeft(m.retires); return d != null && d >= 0 && d <= days && (all || MAIN.has(m.host)) && (!q || m.id.toLowerCase().includes(q)); })
-    .sort((a, b) => a.retires < b.retires ? -1 : a.retires > b.retires ? 1 : a.id < b.id ? -1 : 1);
-  $("#calout").innerHTML = rows.length ? `<p class="meta">${rows.length} retirements.</p><div class="wrap"><table><thead><tr><th>retires</th><th>model</th><th>host</th><th>when</th><th>official successor</th></tr></thead><tbody>`
-    + rows.slice(0, 600).map(m => { const s = successorOf(m); return `<tr><td>${m.retires}</td><td><code>${esc(apiId(m))}</code></td><td>${esc(m.host)}</td><td>${when(daysLeft(m.retires))}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td></tr>`; }).join("")
-    + "</tbody></table></div>" : '<p class="meta">Nothing retires in that window.</p>';
+  const days = +$("#caldays").value, q = $("#calq").value.trim().toLowerCase(), all = $("#calhost").value === "all";
+  const host = m => all || MAIN.has(m.host), byDate = (a, b) => a.retires < b.retires ? -1 : a.retires > b.retires ? 1 : a.id < b.id ? -1 : 1;
+  const rows = CAT.filter(m => { const d = daysLeft(m.retires); return d != null && d >= 0 && d <= days && host(m) && (!q || m.id.toLowerCase().includes(q)); }).sort(byDate);
+  // a name search also shows what already retired, so nobody reads "nothing" as "safe"
+  const gone = q ? CAT.filter(m => { const d = daysLeft(m.retires); return d != null && d < 0 && host(m) && m.id.toLowerCase().includes(q); }).sort(byDate) : [];
+  const head = '<div class="wrap"><table><thead><tr><th>retires</th><th>model</th><th>host</th><th>when</th><th>official successor</th></tr></thead><tbody>';
+  let html = "";
+  if (gone.length) html += `<h3 class="c-over" style="font-size:15px;margin:4px 0 6px">Already retired (${gone.length})</h3>` + head + gone.slice(0, 200).map(m => calRow(m, true)).join("") + "</tbody></table></div>";
+  if (rows.length) html += `<p class="meta">${rows.length} retirements in the next ${days} days.</p>` + head + rows.slice(0, 600).map(m => calRow(m, false)).join("") + "</tbody></table></div>";
+  if (!html) {
+    const known = q && CAT.some(m => m.id.toLowerCase().includes(q));
+    html = !q ? '<p class="meta">Nothing retires in that window.</p>'
+      : known ? `<p class="meta">Models matching <code>${esc(q)}</code> have no retirement date in that window${all ? "" : " (try All hosts and clouds)"}.</p>`
+      : `<div class="callout warning"><p class="callout-title">Not in catalog</p><p><code>${esc(q)}</code> is not in the catalog.${modelShaped(q) ? " Long-retired models drop out of it, so it may already be retired: check with the provider." : ""}</p></div>`;
+  }
+  $("#calout").innerHTML = html;
 }
 function refreshViews() { if ($("#tab-calendar").classList.contains("on")) calendar(); if ($("#checkout").innerHTML) check(); }
 

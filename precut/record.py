@@ -74,14 +74,25 @@ def _request(kwargs):
 
 def _text_openai(res):
     try:
-        return res.choices[0].message.content or ""
+        msg = res.choices[0].message
+        text = msg.content or ""
+        calls = getattr(msg, "tool_calls", None) or []
+        if calls:
+            from .compare import tool_text
+            return tool_text([{"name": c.function.name, "arguments": c.function.arguments} for c in calls], text)
+        return text
     except Exception:
         return ""
 
 
 def _text_anthropic(res):
     try:
-        return "".join(b.text for b in res.content if getattr(b, "type", "") == "text")
+        text = "".join(b.text for b in res.content if getattr(b, "type", "") == "text")
+        calls = [b for b in res.content if getattr(b, "type", "") == "tool_use"]
+        if calls:
+            from .compare import tool_text
+            return tool_text([{"name": b.name, "arguments": b.input} for b in calls], text)
+        return text
     except Exception:
         return ""
 
