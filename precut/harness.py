@@ -28,7 +28,8 @@ def category(c: Case) -> str:
     text = next((m.get("content") for m in reversed(msgs) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     lines = [l for l in text.splitlines() if l.strip()]
     instr = lines[-1] if lines else ""                       # instructions usually come last
-    words = re.sub(r"[\d#.,:;$%]+", " ", instr.lower()).split()[:4]
+    words = [w.strip(".,:;!?()[]\"'#$%") for w in instr.lower().split() if not re.search(r"\d", w)]   # "7-digit" goes whole
+    words = [w for w in words if w][:4]
     return " ".join(words) or "other"
 
 

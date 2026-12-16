@@ -1,177 +1,240 @@
-# Rehearsal report (2026-12-15 14:27)
+# Rehearsal report (2026-12-16 12:04)
 
-Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (30 days) · Real requests replayed: **120** · traffic about 20,000 calls/day · Pass criteria: judge deepseek-ai/DeepSeek-V4-Pro @ Nebius (another model family), pass at >= 0.85
+Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (29 days)
+
+Real requests replayed: **139** · traffic about 2,000 calls/day
+
+Length cutoffs 203 / 242 / 258 chars (computed from 139 recorded requests); reuse them with --length-edges 203,242,258 to compare runs
+
 
 | model | verdict | pass rate | same or close | format breaks | refusals | errors | newly failing | input tokens vs today | output tokens | cost per call | vs today | per month |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| gpt-4.1-mini (today's model, re-run) | - | 100% | 100% | 0% | 0% | 0% | 0 | 1.00x | 2 | $0.000611 | +0% | $366.30 |
-| gpt-6-luna @ OpenAI (official successor) | risky | 58% | 58% | 42% | 0% | 0% | 0 | 1.00x | 27 | $0.000164 | -73% | $98.26 |
-| Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius | review | 93% | 93% | 0% | 0% | 0% | 0 | 1.00x | 2 | $0.000304 | -50% | $182.34 |
-| gpt-6-luna @ OpenAI (official successor) + new prompt | review | 100% | 100% | 0% | 0% | 0% | 0 | 1.00x | 6 | $0.00016 | -74% | $95.85 |
-| Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius + new prompt | review | 93% | 93% | 0% | 0% | 0% | 0 | 1.00x | 2 | $0.000304 | -50% | $182.34 |
-| gpt-4.1-mini (today's model) + new prompt | safe | 100% | 100% | 0% | 0% | 0% | 0 | 1.00x | 2 | $0.00061 | -0% | $366.24 |
+| gpt-4.1-mini (today's model, re-run) | - | 100% | 100% | 0% | 0% | 0% | 0 | 1.00x | 3 | $0.000232 | +0% | $13.93 |
+| gpt-6-luna (stand-in for the official successor) | risky | 63% | 63% | 37% | 0% | 0% | 0 | 1.00x | 30 | $0.000052 | -78% | $3.09 |
+| Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius (stand-in) | review | 98% | 98% | 0% | 0% | 0% | 0 | 1.00x | 3 | $0.000077 | -67% | $4.59 |
+| gpt-6-luna (stand-in) + strict prompt | risky | 97% | 97% | 3% | 0% | 0% | 0 | 1.00x | 30 | $0.000052 | -78% | $3.09 |
 
-## gpt-6-luna @ OpenAI (official successor): risky
+## gpt-6-luna (stand-in for the official successor): risky
 
-58% of cases pass (gate 90%); answers use 10.8x the output tokens
+37% format breaks or refusals, 37% of answers differ; answers use 10.0x the output tokens
 
 **By request type**
 
 | group | cases | not passing | refusals |
 |---|---|---|---|
-| ticket issue about login | 2 | 100% | 0% |
-| ticket issue about feature | 13 | 54% | 0% |
-| extract the order id | 40 | 45% | 0% |
-| ticket issue about shipping | 7 | 43% | 0% |
-| ticket issue about bug | 18 | 39% | 0% |
-| return json with fields | 40 | 32% | 0% |
+| classify this support ticket | 60 | 43% | 0% |
+| extract the order number | 52 | 42% | 0% |
+| look up the order | 11 | 36% | 0% |
+| read this support thread | 16 | 0% | 0% |
 
-**format**: same label, wrapped in prose · judge 0.60: same value, different format
+**By bucket** (length quartile × tools × structured output)
 
-- request: `[{"role": "user", "content": "Classify this support ticket into one category: shipping, login, bug, feature request. One word.\n\nTicket #1: App crashes when uploading a profile photo."}]`
-- today: `bug`
-- candidate: `This ticket is about bug.`
+| bucket | share of traffic | cases | pass | note |
+|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 62% |  |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 49% |  |
+| length Q3 (243-258 chars) | 24% | 34 | 59% |  |
+| length Q4 (> 258 chars) | 6% | 9 | 67% |  |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 100% |  |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 50% |  |
 
-**format**: same number, wrapped in text · judge 0.60: same value, different format
+Coverage: pass rate weighted by real traffic 62%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
 
-- request: `[{"role": "user", "content": "Hi team, my package from Tuesday still shows label created. Reference #8492014, tracking 1Z999AA10123456784.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `8492014`
-- candidate: `The 7-digit order number is 8492014.`
+*Worst in length Q1 (<= 203 chars)*: **format** same number, wrapped in text
 
-**format**: same label, wrapped in prose · judge 0.60: same value, different format
+- today: `8661672`
+- candidate: `The order number is 8661672.`
 
-- request: `[{"role": "user", "content": "Classify this support ticket into one category: shipping, login, bug, feature request. One word.\n\nTicket #4: Would love dark mode on the mobile app!"}]`
-- today: `feature request`
-- candidate: `This ticket is about feature request.`
+*Worst in length Q1 (<= 203 chars)*: **format** same number, wrapped in text
 
-**format**: same number, wrapped in text · judge 0.60: same value, different format
+- today: `9846058`
+- candidate: `The order number is 9846058.`
 
-- request: `[{"role": "user", "content": "Wrong item arrived in box 2 of order 5109382. Please send a return label.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `5109382`
-- candidate: `The 7-digit order number is 5109382.`
+*Worst in length Q2 (204-242 chars)*: **format** same number, wrapped in text
 
-**format**: same label, wrapped in prose · judge 0.60: same value, different format
+- today: `6722183`
+- candidate: `The order number is 6722183.`
 
-- request: `[{"role": "user", "content": "Classify this support ticket into one category: shipping, login, bug, feature request. One word.\n\nTicket #13: Courier left the box at the wrong building."}]`
+*Worst in length Q2 (204-242 chars)*: **format** same label, wrapped in prose
+
+- today: `billing`
+- candidate: `This ticket is about billing.`
+
+*Worst in length Q3 (243-258 chars)*: **format** same label, wrapped in prose
+
+- today: `login`
+- candidate: `This ticket is about login.`
+
+*Worst in length Q3 (243-258 chars)*: **format** same label, wrapped in prose
+
+- today: `login`
+- candidate: `This ticket is about login.`
+
+*Worst in length Q4 (> 258 chars)*: **format** same label, wrapped in prose
+
 - today: `shipping`
 - candidate: `This ticket is about shipping.`
 
-## Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius: review
+*Worst in length Q4 (> 258 chars)*: **format** same label, wrapped in prose
 
-93% pass, above the 90% gate but below today's model (100%): 8 case(s) to look at
+- today: `shipping`
+- candidate: `This ticket is about shipping.`
 
-**By request type**
+*Worst in length Q4 (> 258 chars) + tools*: **format** fields differ: missing order_id; new orderId
 
-| group | cases | not passing | refusals |
-|---|---|---|---|
-| extract the order id | 40 | 12% | 0% |
-| return json with fields | 40 | 8% | 0% |
-| ticket issue about bug | 18 | 0% | 0% |
-| ticket issue about feature | 13 | 0% | 0% |
-| ticket issue about shipping | 7 | 0% | 0% |
-| ticket issue about login | 2 | 0% | 0% |
+- today: `{"tool_calls": [{"arguments": {"order_id": "2025750"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "2025750"}, "name": "lookup_order"}]}`
 
-**changed**: 4057127 -> 9910422 · judge 0.20: different value
+*Worst in length Q4 (> 258 chars) + tools*: **format** fields differ: missing order_id; new orderId
 
-- request: `[{"role": "user", "content": "Customer ID 9910422 calling about order 4057127 (RMA #3301928).\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `4057127`
-- candidate: `9910422`
+- today: `{"tool_calls": [{"arguments": {"order_id": "4026982"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "4026982"}, "name": "lookup_order"}]}`
 
-**changed**: 2773595 -> 8841209 · judge 0.20: different value
+**format**: same label, wrapped in prose
 
-- request: `[{"role": "user", "content": "Customer ID 8841209 asking for status on order 2773595 (ticket #1104920).\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `2773595`
-- candidate: `8841209`
+- request: `[{"role": "user", "content": "Two-factor code rejected on device 7.\n\nClassify this support ticket into one category: shipping, login, bug, billing. Reply with the category only."}]`
+- today: `login`
+- candidate: `This ticket is about login.`
 
-**changed**: 2859148 -> 7730194 · judge 0.20: different value
+**format**: same label, wrapped in prose
 
-- request: `[{"role": "user", "content": "Customer ID 7730194 reported damaged packaging on order 2859148.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `2859148`
-- candidate: `7730194`
+- request: `[{"role": "user", "content": "Tracking for parcel 85 says delivered but nothing arrived.\n\nClassify this support ticket into one category: shipping, login, bug, billing. Reply with the category only."}]`
+- today: `shipping`
+- candidate: `This ticket is about shipping.`
 
-**changed**: 6106853 -> 4401928 · judge 0.20: different value
+**format**: same number, wrapped in text
 
-- request: `[{"role": "user", "content": "Customer ID 4401928 needs an address update for order 6106853.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `6106853`
-- candidate: `4401928`
+- request: `[{"role": "user", "content": "Customer 9707626 asks about order 8661672.\n\nExtract the 7-digit order number. Reply with the number only."}]`
+- today: `8661672`
+- candidate: `The order number is 8661672.`
 
-**changed**: 3126976 -> 6520183 · judge 0.20: different value
+**format**: same number, wrapped in text
 
-- request: `[{"role": "user", "content": "Customer ID 6520183 requested expedited shipping on order 3126976.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `3126976`
-- candidate: `6520183`
+- request: `[{"role": "user", "content": "Hi, order 6722183 arrived damaged, customer ID 4816251.\n\nExtract the 7-digit order number. Reply with the number only."}]`
+- today: `6722183`
+- candidate: `The order number is 6722183.`
 
-## gpt-6-luna @ OpenAI (official successor) + new prompt: review
+**format**: same label, wrapped in prose
 
-answers match; answers use 2.4x the output tokens: check the examples before switching
+- request: `[{"role": "user", "content": "Two-factor code rejected on device 43.\n\nClassify this support ticket into one category: shipping, login, bug, billing. Reply with the category only."}]`
+- today: `login`
+- candidate: `This ticket is about login.`
 
-**By request type**
 
-| group | cases | not passing | refusals |
-|---|---|---|---|
-| extract the order id | 40 | 0% | 0% |
-| ticket issue about bug | 18 | 0% | 0% |
-| return json with fields | 40 | 0% | 0% |
-| ticket issue about feature | 13 | 0% | 0% |
-| ticket issue about shipping | 7 | 0% | 0% |
-| ticket issue about login | 2 | 0% | 0% |
+## Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius (stand-in): review
 
-## Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius + new prompt: review
-
-93% pass, above the 90% gate but below today's model (100%): 8 case(s) to look at
+answers match as closely as today's model matches itself; weak bucket(s): length Q4 (> 258 chars) + structured 81% pass (16 cases); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
 
 **By request type**
 
 | group | cases | not passing | refusals |
 |---|---|---|---|
-| extract the order id | 40 | 12% | 0% |
-| return json with fields | 40 | 8% | 0% |
-| ticket issue about bug | 18 | 0% | 0% |
-| ticket issue about feature | 13 | 0% | 0% |
-| ticket issue about shipping | 7 | 0% | 0% |
-| ticket issue about login | 2 | 0% | 0% |
+| read this support thread | 16 | 19% | 0% |
+| extract the order number | 52 | 0% | 0% |
+| look up the order | 11 | 0% | 0% |
+| classify this support ticket | 60 | 0% | 0% |
 
-**changed**: 4057127 -> 9910422 · judge 0.20: different value
+**By bucket** (length quartile × tools × structured output)
 
-- request: `[{"role": "user", "content": "Customer ID 9910422 calling about order 4057127 (RMA #3301928).\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `4057127`
-- candidate: `9910422`
+| bucket | share of traffic | cases | pass | note |
+|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 100% |  |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 100% |  |
+| length Q3 (243-258 chars) | 24% | 34 | 100% |  |
+| length Q4 (> 258 chars) | 6% | 9 | 100% |  |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 81% |  |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 100% |  |
 
-**changed**: 2773595 -> 8841209 · judge 0.20: different value
+Coverage: pass rate weighted by real traffic 98%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
 
-- request: `[{"role": "user", "content": "Customer ID 8841209 asking for status on order 2773595 (ticket #1104920).\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `2773595`
-- candidate: `8841209`
+*Worst in length Q4 (> 258 chars) + structured*: **changed** 1 of 2 values differ
 
-**changed**: 2859148 -> 7730194 · judge 0.20: different value
+- today: `{"order_id": "4005698", "category": "shipping"}`
+- candidate: `{"order_id": "4005699", "category": "shipping"}`
 
-- request: `[{"role": "user", "content": "Customer ID 7730194 reported damaged packaging on order 2859148.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `2859148`
-- candidate: `7730194`
+*Worst in length Q4 (> 258 chars) + structured*: **changed** 1 of 2 values differ
 
-**changed**: 6106853 -> 4401928 · judge 0.20: different value
+- today: `{"order_id": "9989859", "category": "bug"}`
+- candidate: `{"order_id": "9989860", "category": "bug"}`
 
-- request: `[{"role": "user", "content": "Customer ID 4401928 needs an address update for order 6106853.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `6106853`
-- candidate: `4401928`
+**changed**: 1 of 2 values differ
 
-**changed**: 3126976 -> 6520183 · judge 0.20: different value
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"order_id": "4005698", "category": "shipping"}`
+- candidate: `{"order_id": "4005699", "category": "shipping"}`
 
-- request: `[{"role": "user", "content": "Customer ID 6520183 requested expedited shipping on order 3126976.\n\nExtract the 7-digit order number. Answer with the number only."}]`
-- today: `3126976`
-- candidate: `6520183`
+**changed**: 1 of 2 values differ
 
-## gpt-4.1-mini (today's model) + new prompt: safe
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"order_id": "9989859", "category": "bug"}`
+- candidate: `{"order_id": "9989860", "category": "bug"}`
 
-answers match as closely as today's model matches itself
+**changed**: 1 of 2 values differ
+
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"order_id": "7248173", "category": "billing"}`
+- candidate: `{"order_id": "7248174", "category": "billing"}`
+
+
+## gpt-6-luna (stand-in) + strict prompt: risky
+
+3% format breaks or refusals; answers use 10.0x the output tokens: check the examples before switching; weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
 
 **By request type**
 
 | group | cases | not passing | refusals |
 |---|---|---|---|
-| extract the order id | 40 | 0% | 0% |
-| ticket issue about bug | 18 | 0% | 0% |
-| return json with fields | 40 | 0% | 0% |
-| ticket issue about feature | 13 | 0% | 0% |
-| ticket issue about shipping | 7 | 0% | 0% |
-| ticket issue about login | 2 | 0% | 0% |
+| look up the order | 11 | 36% | 0% |
+| extract the order number | 52 | 0% | 0% |
+| classify this support ticket | 60 | 0% | 0% |
+| read this support thread | 16 | 0% | 0% |
+
+**By bucket** (length quartile × tools × structured output)
+
+| bucket | share of traffic | cases | pass | note |
+|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 100% |  |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 100% |  |
+| length Q3 (243-258 chars) | 24% | 34 | 100% |  |
+| length Q4 (> 258 chars) | 6% | 9 | 100% |  |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 100% |  |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 50% |  |
+
+Coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
+
+*Worst in length Q4 (> 258 chars) + tools*: **format** fields differ: missing order_id; new orderId
+
+- today: `{"tool_calls": [{"arguments": {"order_id": "2025750"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "2025750"}, "name": "lookup_order"}]}`
+
+*Worst in length Q4 (> 258 chars) + tools*: **format** fields differ: missing order_id; new orderId
+
+- today: `{"tool_calls": [{"arguments": {"order_id": "4026982"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "4026982"}, "name": "lookup_order"}]}`
+
+**format**: fields differ: missing order_id; new orderId
+
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"tool_calls": [{"arguments": {"order_id": "2025750"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "2025750"}, "name": "lookup_order"}]}`
+
+**format**: fields differ: missing order_id; new orderId
+
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"tool_calls": [{"arguments": {"order_id": "4026982"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "4026982"}, "name": "lookup_order"}]}`
+
+**format**: fields differ: missing order_id; new orderId
+
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"tool_calls": [{"arguments": {"order_id": "5062201"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "5062201"}, "name": "lookup_order"}]}`
+
+**format**: fields differ: missing order_id; new orderId
+
+- request: `[{"role": "user", "content": "Previous messages in this thread: the customer explained the situation again, the agent asked for screenshots, the customer attached them and repeated the account details. Previous messages in this thread: the customer explained the situation again, the agent asked for `
+- today: `{"tool_calls": [{"arguments": {"order_id": "9578622"}, "name": "lookup_order"}]}`
+- candidate: `{"tool_calls": [{"arguments": {"orderId": "9578622"}, "name": "lookup_order"}]}`

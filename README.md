@@ -408,4 +408,4 @@ Supported hosts: OpenAI, Anthropic, Google, Nebius, OpenRouter, Together, Firewo
 - The runtime client supports standard chat completions; streaming and image inputs are not supported yet. Rehearsals compare tool calls from non-streaming responses; tool calls inside recorded streams are not captured yet.
 - `precut demo` uses stand-in models: its numbers show how the method works, not how any real model behaves.
 
-MIT licence.
+MIT license.

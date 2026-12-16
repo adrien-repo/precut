@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 (2026-12-16)
+- **Sample report refreshed.** The demo page's "Sample report" tab now shows a report produced by `precut demo`, with bucket tables, shares of traffic, the coverage line, length cutoffs and the worst example per bucket. `precut demo` reproduces it exactly.
+- **Report headers readable in Markdown.** The model, request count and cutoff lines of saved `.md` reports were merged into one paragraph when rendered (on GitHub, for example); each is now its own line.
+- **Clearer request-type names.** Words containing digits are dropped whole, so "Extract the 7-digit order number" is grouped as "extract the order number" instead of "extract the -digit order".
+
 ## 0.1.5 (2026-12-16)
 - **Comparable runs over time.** Length quartiles are computed from your traffic, so they move as it changes, and a bucket could look better only because its definition shifted. Every report now records the cutoffs it used and where they came from: in the terminal output, the Markdown and HTML reports, and the JSON report (`length_edges`, `length_edges_source`).
 - **`--length-edges`** keeps the cutoffs fixed: give three numbers (`--length-edges 203,242,258`) or a previous JSON report, and the new run uses the same bucket definitions. Thanks again to the r/LLMDevs thread.

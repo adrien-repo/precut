@@ -106,6 +106,7 @@ def text(r: dict) -> str:
 def markdown(r: dict) -> str:
     b = r["baseline"]
     out = [f"# Rehearsal report ({r['ran_at']})", ""]
+    head_start = len(out)
     if b:
         out.append(f"Today's model: **{b.api_id}** on {b.host}" + (f", retires **{b.retires}** ({b.days_left()} days)" if b.retires else ""))
     out.append(f"Real requests replayed: **{r['cases']}**" + (f" · traffic about {r['daily_volume']:,.0f} calls/day" if r["daily_volume"] else ""))
@@ -113,6 +114,7 @@ def markdown(r: dict) -> str:
     el = edges_line([o for res in r["candidates"] for o in res.outcomes[:1]])
     if el:
         out.append(el[0].upper() + el[1:])
+    out[head_start:] = [x for line in out[head_start:] for x in (line, "")]   # one paragraph per header line
     if r.get("judge") or r.get("checks"):
         out.append("Pass criteria: " + "; ".join(([f"judge {r['judge']} (another model family), pass at >= {r['threshold']:.2f}"] if r.get("judge") else [])
                                                  + ([f"checks: {', '.join(r['checks'])}"] if r.get("checks") else [])))
