@@ -11,6 +11,8 @@ pip install precut
 precut demo        # try the whole loop first on stand-in models: no API key, no cost
 ```
 
+![PreCut in a terminal: precut status finds a retiring model and one missing from the catalog, then precut demo rehearses the swap and flags a weak bucket hidden in a 97% average](https://raw.githubusercontent.com/adrien-repo/precut/main/docs/demo.gif)
+
 Free and open source (MIT). Pure Python with zero extra dependencies. Your prompts and customer data stay on your computer: PreCut talks directly to your AI providers using your own API keys.
 
 ## Why PreCut?

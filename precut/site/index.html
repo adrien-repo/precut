@@ -317,6 +317,7 @@
   #all-commands + p + .tablewrap table { width: 100%; }
   #all-commands + p + .tablewrap td:first-child { width: 58%; }
   #all-commands + p + .tablewrap td code { white-space: normal; word-break: normal; overflow-wrap: break-word; }
+  .demo-gif { display:block; width:100%; max-width:897px; height:auto; border-radius:10px; border:1px solid var(--line); margin:4px 0 8px; }
 </style>
 <script>
 try { var t = localStorage.getItem("pq-theme") || "dark"; if (t !== "auto") document.documentElement.setAttribute("data-theme", t); }
@@ -350,7 +351,15 @@ catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 
   <section id="tab-start" class="on"><div class="start story">
 
-   <h2 style="margin-top:6px">What happens today</h2>
+    <h2 style="margin-top:6px">The whole workflow in 80 seconds</h2>
+    <p class="sub">The seven steps below, on a small support bot, with real output from each command (step 5 rehearses on <code>precut demo</code> stand-in models).</p>
+    <video class="demo-gif" width="1280" height="720" poster="precut-steps.jpg" autoplay muted loop playsinline controls preload="metadata"
+      aria-label="PreCut step by step: find the retiring model, build a timeline, record traffic, centralize settings, rehearse the new model, switch gradually with undo, and watch the first 30 days">
+      <source src="precut-steps.mp4" type="video/mp4"
+        onerror="var v=this.parentNode,i=document.createElement('img');i.className='demo-gif';i.src='https://raw.githubusercontent.com/adrien-repo/precut/main/docs/demo.gif';i.alt='PreCut in a terminal: precut status, then precut demo';v.replaceWith(i)">
+    </video>
+
+   <h2>What happens today</h2>
     <p class="sub">Every team using an AI API goes through this, usually several times a year:</p>
     <div class="strip">
       <!-- STEP 1: EMAIL -->

@@ -190,7 +190,12 @@ def main(argv=None):
             stream.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
-    return globals()["cmd_" + a.cmd](a) or 0
+    try:
+        return globals()["cmd_" + a.cmd](a) or 0
+    except BrokenPipeError:           # output piped into `head` or similar: stop quietly
+        import os
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
 
 
 # ---- know ------------------------------------------------------------------------------------------
@@ -222,15 +227,19 @@ def cmd_status(a):
     if not rows and not rec and not unk:
         print("No model names found in this code.")
         return
-    if rows:
-        print(f"  {'model':<34} {'retires':<11} {'in':<18} {'official successor':<34} {'price':>6}  where")
+    if rows:   # columns sized to their content, so the table fits a normal terminal
+        wm = min(max(len("model"), *(len(x["model"]) for x in rows)), 44)
+        wi = max(len("in"), *(len(_when(x["days_left"])) for x in rows))
+        ws = min(max(len("official successor"), *(len(x["successor"] or "-") for x in rows)), 40)
+        print(f"  {'model':<{wm}}  {'retires':<10}  {'in':<{wi}}  {'official successor':<{ws}}  {'price':>5}  where")
         for x in rows:
-            print(f"  {x['model'][:34]:<34} {x['retires'] or '-':<11} {_when(x['days_left']):<18} "
-                  f"{(x['successor'] or '-')[:34]:<34} {x['price_change'] or '':>6}  {x['where']}")
+            print(f"  {x['model'][:wm]:<{wm}}  {x['retires'] or '-':<10}  {_when(x['days_left']):<{wi}}  "
+                  f"{(x['successor'] or '-')[:ws]:<{ws}}  {x['price_change'] or '':>5}  {x['where']}")
     if unk:
         print("\nNot in catalog, may already be retired (check with the provider):")
+        wu = min(max(len(x["model"]) for x in unk), 52)
         for x in unk:
-            print(f"  {x['model'][:52]:<52}  {x['where']}")
+            print(f"  {x['model'][:wu]:<{wu}}  {x['where']}")
     if rec:
         print("\nRecorded calls (your rehearsal set): " + ", ".join(f"{k} ({v})" for k, v in rec.items()))
     advice = []
