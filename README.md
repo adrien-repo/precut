@@ -1,6 +1,6 @@
 # PreCut
 
-Webste: https://adrienlafeuille.com/precut/
+Website: https://adrienlafeuille.com/precut/
 
 Notebook: https://github.com/adrien-repo/precut/blob/main/precut_test_drive.ipynb
 
@@ -8,6 +8,7 @@ Notebook: https://github.com/adrien-repo/precut/blob/main/precut_test_drive.ipyn
 
 ```bash
 pip install precut
+precut demo        # try the whole loop first on stand-in models: no API key, no cost
 ```
 
 Free and open source (MIT). Pure Python with zero extra dependencies. Your prompts and customer data stay on your computer: PreCut talks directly to your AI providers using your own API keys.
@@ -81,10 +82,12 @@ PreCut scans your files (`.py`, `.js`, `.ts`, `.yaml`, `.env`, and notebooks) ag
 - the same model hard-coded across multiple files;
 - missing or same-provider fallbacks.
 
+Every token on every line is checked against the catalog, whatever the key or syntax around it (`llm: gpt-4.1-mini`, `bedrock:` blocks, `.env` values, prose in notebooks). Model-shaped names the catalog no longer lists, such as `claude-2.1` or `text-davinci-003`, are listed separately under **Not in catalog, may already be retired**, so a long-retired model never looks like a pass.
+
 > [!NOTE]
 > **Why "pinning" matters:** Short names like `gpt-4.1-mini` are floating aliases: providers can silently update them behind the scenes. Dated names like `gpt-4.1-mini-2025-04-14` lock in exact behavior until the shutdown date. Labs also often drop retired models from their own price lists while clouds that resell them keep the dates; PreCut checks every listing of the same model.
 
-In CI, `precut status --fail-within 60` fails the build when a model you use retires within 60 days. `precut calendar --days 30` lists every upcoming retirement.
+In CI, `precut status --fail-within 60` fails the build when a model you use retires within 60 days. `precut calendar --days 30` lists every upcoming retirement; `precut calendar --search NAME` also shows models that have already retired, or says when a name is not in the catalog at all.
 
 ## 2. Build a timeline
 
@@ -233,16 +236,37 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
 - **How to fix it:** Write a stricter prompt in `prompts/triage_v2.txt` and re-run with `--prompt prompts/triage_v2.txt`. PreCut tests the new prompt on both the new model and your old model so prompt changes and model changes are never confused.
 - **Qwen on Nebius** keeps the exact format and halves the monthly cost, with 8 differing cases highlighted in the report for review.
 
+### Sampling by bucket
+
+A day of recorded traffic is mostly the common path, while migrations tend to break in the tail: the longest contexts, the rare tool call, structured output. So the sample is built by bucket rather than by frequency:
+
+- **buckets:** input length quartile (of your own traffic) × uses tools × structured output, so at most 16;
+- **per bucket:** up to `--per-bucket 40` cases are kept; rare buckets keep all of theirs;
+- **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge* and cannot let a candidate pass as safe;
+- **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its case count, pass rate and worst examples.
+
+```output
+gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases)
+    buckets:
+      length Q1 (<= 203 chars)                       34 cases  100% pass
+      length Q1 (<= 203 chars) + tools                3 cases  100% pass  (too few to judge)
+      length Q4 (> 258 chars) + tools                 8 cases   50% pass
+        worst: [format] fields differ (missing ['tool_calls.0.arguments.order_id'], new [...orderId])
+```
+
+*(From `precut demo`: stand-in models, so the numbers illustrate the method.)*
+
 What each rehearsal feature does:
 
 | part | details |
 |---|---|
-| comparison | Type-aware: JSON (keys and values), numbers (`8,492,014` = `8492014`), labels, and text. Verdicts: `same`, `close`, `changed`, `format`, `refusal`, `error` |
+| comparison | Type-aware: JSON (keys and values), numbers (`8,492,014` = `8492014`; whole numbers such as IDs must match exactly, decimals within 0.5%), labels, text, and tool calls (name and arguments, field by field). Verdicts: `same`, `close`, `changed`, `format`, `refusal`, `error` |
+| sampling | By bucket (length quartile × tools × structured output): `--per-bucket 40`, `--bucket-floor 5`, `--samples 300` in total |
 | noise floor | Today's model is re-run on a sample; candidates are judged against its own baseline variability |
 | judge (`--judge auto`) | A model from a different family scores changed answers 0–10 on accuracy, completeness, and format; passes at `0.85` (`--threshold`) |
 | checks | `--expect json:order_id,category` (or `number`, `label:a,b`) and `--check file.py:fn` for custom downstream rules |
 | gate | `--gate 0.90`: exits with code `2` when no candidate reaches the threshold (for CI) |
-| signals & breakdowns | Tracks refusals, format breaks, output-token inflation, tokenizer drift, latency, monthly cost, and failures by request type or input length |
+| signals & breakdowns | Tracks refusals, format breaks, output-token inflation, tokenizer drift, latency, monthly cost, failures by request type, and pass rate with worst examples per bucket |
 | spend guard | Estimates rehearsal API cost upfront and asks before exceeding `--max-spend` ($5 default) |
 
 Run `precut drift --cases .precut/golden.jsonl --approved-only --judge auto` on a schedule (included in the weekly GitHub workflow from `precut init`) to catch silent weight changes behind a pinned model. For rubric-heavy evaluation, `precut export` writes a [promptfoo](https://www.promptfoo.dev) config from the same cases.
@@ -355,7 +379,8 @@ import precut as rh
 m = rh.find("gpt-4.1-mini")
 print(m.retires, rh.successor_of(m).api_id)            # 2027-01-14 gpt-6-luna
 
-cases = rh.load_cases(".precut/golden.jsonl", approved_only=True)
+from precut.harness import stratified
+cases = stratified(rh.load_cases(".precut/golden.jsonl", approved_only=True), per_bucket=40)
 res = rh.rehearse(cases, m, [rh.resolve("successor", m),
                              rh.resolve("Qwen/Qwen3-235B-A22B-Instruct-2507@nebius", m)])
 for r in res["candidates"]:
@@ -377,6 +402,7 @@ Supported hosts: OpenAI, Anthropic, Google, Nebius, OpenRouter, Together, Firewo
 
 - Retirement dates and successors come from LiteLLM's community-maintained catalog: usually accurate, not an official SLA. Always confirm critical cut-off dates with your provider.
 - Automated checks and LLM judges catch formatting and content regressions, but a human should still skim the changed examples before launching.
-- The runtime client supports standard chat completions. Streaming, image inputs, and structured tool-call diffs are not supported yet.
+- The runtime client supports standard chat completions; streaming and image inputs are not supported yet. Rehearsals compare tool calls from non-streaming responses; tool calls inside recorded streams are not captured yet.
+- `precut demo` uses stand-in models: its numbers show how the method works, not how any real model behaves.
 
 MIT licence.

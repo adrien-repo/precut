@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PreCut: cut over before your model is cut off</title>
+<meta name="description" content="Know when the AI models your code depends on retire, rehearse the replacement on your real requests, and switch with a canary and an instant rollback.">
+<style>
+  /* GitHub Primer-inspired tokens */
+  /* GitHub-docs structure, own palette: warm neutrals, teal, terracotta */
+  :root { --bg:#ffffff; --bg2:#f6f7f8; --fg:#1f2328; --mute:#5b636b; --line:#d9dee3; --line2:#d9dee3b3; --acc:#0f6e5c; --accbg:#e6f3ee;
+          --green:#0f6e5c; --greenh:#0b5b4c; --warn:#a15c07; --danger:#c0392b; --card:#ffffff; --code:#eef0f2; --sel:#e6f3ee; --tab:#c4673a;
+          --note:#0f6e5c; --tip:#3d7d3a; --important:#7a5ab0; --warning:#a15c07; --caution:#c0392b; color-scheme:light; }
+  :root[data-theme=dark] { --bg:#111413; --bg2:#171b19; --fg:#ebe9e3; --mute:#9aa29d; --line:#2c3330; --line2:#2c3330b3; --acc:#5fcfab; --accbg:#16271f;
+          --green:#1f7d65; --greenh:#26937a; --warn:#e0a240; --danger:#ef6f5e; --card:#111413; --code:#5f6b6533; --sel:#16271f; --tab:#e3895b;
+          --note:#5fcfab; --tip:#7cc576; --important:#b59af0; --warning:#e0a240; --caution:#ef6f5e; color-scheme:dark; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:#111413; --bg2:#171b19; --fg:#ebe9e3; --mute:#9aa29d; --line:#2c3330; --line2:#2c3330b3; --acc:#5fcfab; --accbg:#16271f;
+          --green:#1f7d65; --greenh:#26937a; --warn:#e0a240; --danger:#ef6f5e; --card:#111413; --code:#5f6b6533; --sel:#16271f; --tab:#e3895b;
+          --note:#5fcfab; --tip:#7cc576; --important:#b59af0; --warning:#e0a240; --caution:#ef6f5e; color-scheme:dark; } }
+  * { box-sizing:border-box; }
+  html { scroll-padding-top:72px; }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; background:var(--bg); color:var(--fg); }
+  a { color:var(--acc); text-decoration:none; } a:hover { text-decoration:underline; }
+  .topbar { position:sticky; top:0; z-index:10; background:var(--bg2); border-bottom:1px solid var(--line); box-shadow:inset 0 2px 0 var(--tab); }
+  .topbar-in { max-width:1280px; margin:0 auto; padding:12px 24px; display:flex; align-items:center; gap:12px; }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:600; font-size:16px; color:var(--fg); }
+  .brand svg { width:24px; height:24px; }
+  .brand .sep { color:var(--mute); font-weight:400; }
+  .brand .crumb { color:var(--mute); font-weight:400; }
+  .theme { margin-left:auto; display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; font-size:12px; }
+  .theme button { background:var(--bg); border:0; border-right:1px solid var(--line); padding:4px 10px; color:var(--mute); cursor:pointer; font:inherit; }
+  .theme button:last-child { border-right:0; }
+  .theme button.on { background:var(--bg2); color:var(--fg); font-weight:600; }
+  main { max-width:1280px; margin:0 auto; padding:28px 24px 64px; }
+  .hero { padding:4px 0 8px; }
+  h1 { font-size:32px; font-weight:600; margin:0 0 8px; letter-spacing:-.01em; line-height:1.25; }
+  .lede { color:var(--mute); font-size:18px; max-width:760px; margin:0 0 10px; }
+  .quiet { color:var(--mute); font-size:12px; margin:0 0 16px; }
+  code, .pip { font:85% ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; background:var(--code); border-radius:6px; padding:.2em .4em; }
+  .pip { display:inline-flex; gap:10px; align-items:center; padding:6px 10px; margin:0 8px 8px 0; font-size:13px; border:1px solid var(--line); background:var(--bg2); }
+  .pip button, .copy { background:none; border:0; color:var(--acc); cursor:pointer; font:12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .badges { color:var(--mute); font-size:12px; margin:4px 0 18px; }
+  nav.tabs { display:flex; gap:8px; border-bottom:1px solid var(--line); margin-bottom:20px; overflow-x:auto; overflow-y: hidden;}
+  nav.tabs button { background:none; border:0; padding:8px 8px 10px; margin-bottom:-1px; font:inherit; color:var(--fg); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; border-radius:6px 6px 0 0; }
+  nav.tabs button:hover { background:var(--bg2); }
+  nav.tabs button.on { font-weight:600; border-bottom-color:var(--tab); }
+  section { display:none; } section.on { display:block; }
+  textarea, input, select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:5px 12px; line-height:20px; }
+  textarea:focus, input:focus, select:focus { outline:2px solid var(--acc); outline-offset:-1px; border-color:var(--acc); }
+  textarea { width:100%; min-height:110px; resize:vertical; padding:8px 12px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; align-items:end; }
+  label { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600; color:var(--fg); }
+  label > span { font-weight:400; color:var(--mute); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px; }
+  .chip { border:1px solid var(--line); background:var(--bg); border-radius:2em; padding:2px 10px; font-size:12px; font-weight:500; cursor:pointer; user-select:none; color:var(--mute); line-height:18px; }
+  .chip.on { border-color:var(--acc); color:var(--acc); background:var(--accbg); }
+  .go { background:var(--green); color:#fff; border:1px solid rgba(31,35,40,.15); border-radius:6px; padding:5px 16px; font:inherit; font-weight:500; line-height:20px; cursor:pointer; }
+  .go:hover { background:var(--greenh); }
+  .ghost { background:var(--bg2); border:1px solid var(--line); border-radius:6px; padding:3px 12px; font:inherit; font-size:12px; font-weight:500; color:var(--fg); cursor:pointer; }
+  .ghost:hover { border-color:var(--mute); }
+  .meta { color:var(--mute); font-size:13px; margin:10px 0; }
+  .headline { font-size:16px; margin:16px 0 6px; } .headline b { color:var(--green); }
+  .wrap, .tablewrap { overflow-x:auto; border:1px solid var(--line); border-radius:6px; background:var(--bg); }
+  table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 13px; border-bottom:1px solid var(--line); white-space:nowrap; text-align:right; }
+  th { background:var(--bg2); cursor:pointer; font-weight:600; color:var(--fg); user-select:none; position:sticky; top:0; }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align:left; }
+  tbody tr:nth-child(even) { background:var(--bg2); }
+  tbody tr { cursor:pointer; } tbody tr:hover, tr.sel { background:var(--sel) !important; }
+  tr:last-child td { border-bottom:0; }
+  .c-volatile, .c-check, .c-over { color:var(--warn); } .c-tight, .c-tight\~ { color:var(--green); }
+  .tools { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; align-items:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:16px; }
+  .card { border:1px solid var(--line); background:var(--bg); border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  .card h3 { margin:0; font-size:16px; font-weight:600; } .card p { margin:0; color:var(--mute); font-size:14px; flex:1; }
+  .card .go { align-self:flex-start; }
+  /* terminal-style code, whatever the theme */
+  pre { background:#0d0f0e; color:#e6e4de; border:1px solid #1f2321; border-radius:6px; padding:16px; overflow-x:auto;
+        font:12px/1.6 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; margin:0; position:relative; }
+  pre code { background:none; padding:0; border-radius:0; color:inherit; font-size:inherit; }
+  pre .copy { position:absolute; top:8px; right:10px; color:#7fd1ae; } pre .copy:hover { color:#b9f0d6; }
+  pre.out { background:#050605; color:#9fe3bf; border-color:#1a2a22; padding-top:28px; }
+  .outlabel { position:absolute; top:8px; left:16px; font:10.5px ui-monospace, Menlo, monospace; color:#4f7d68; text-transform:uppercase; letter-spacing:.08em; }
+  .use { margin-top:16px; border:1px solid var(--line); border-radius:6px; background:var(--bg); padding:16px; }
+  .use h3 { margin:0 0 4px; font-size:16px; } .use .tabs { display:flex; gap:6px; margin:10px 0; }
+  .sim { margin-top:24px; }
+  /* docs layout */
+  .docs-layout { display:grid; grid-template-columns:240px minmax(0,1fr); gap:40px; }
+  .sidebar { position:sticky; top:72px; align-self:start; max-height:calc(100vh - 90px); overflow:auto; border-right:1px solid var(--line); padding-right:12px; }
+  .sidebar-title { font-weight:600; margin:0 0 8px; font-size:14px; }
+  .sidebar ul { list-style:none; margin:0; padding:0; }
+  .sidebar li a { display:block; padding:4px 8px; border-radius:6px; color:var(--fg); font-size:14px; }
+  .sidebar li.l3 a { padding-left:22px; color:var(--mute); font-size:13px; }
+  .sidebar li a:hover { background:var(--bg2); text-decoration:none; }
+  .sidebar li a.active { background:var(--accbg); font-weight:600; box-shadow:inset 2px 0 0 var(--tab); color:var(--fg); }
+  .markdown-body { max-width:880px; font-size:16px; line-height:1.5; }
+  .markdown-body h1 { font-size:2em; padding-bottom:.3em; border-bottom:1px solid var(--line2); margin:0 0 16px; }
+  .markdown-body h2 { font-size:1.5em; font-weight:600; padding-bottom:.3em; border-bottom:1px solid var(--line2); margin:32px 0 16px; }
+  .markdown-body h3 { font-size:1.25em; font-weight:600; margin:24px 0 16px; }
+  .markdown-body h1, .markdown-body h2, .markdown-body h3 { position:relative; }
+  .anchor { position:absolute; left:-22px; opacity:0; color:var(--mute); font-weight:400; padding-right:6px; }
+  .markdown-body :is(h1,h2,h3):hover .anchor { opacity:1; text-decoration:none; }
+  .markdown-body p, .markdown-body ul, .markdown-body .tablewrap, .markdown-body pre { margin:0 0 16px; }
+  .markdown-body ul { padding-left:2em; } .markdown-body li + li { margin-top:.25em; }
+  .markdown-body pre + pre.out { margin-top:-17px; border-top:1px dashed #25302b; border-top-left-radius:0; border-top-right-radius:0; }
+  .markdown-body pre:not(.out):has(+ pre.out) { border-bottom-left-radius:0; border-bottom-right-radius:0; }
+  .markdown-body td, .markdown-body th { white-space:normal; text-align:left; cursor:default; font-size:14px; }
+  .markdown-body tbody tr { cursor:default; } .markdown-body tbody tr:hover { background:inherit !important; }
+  .summary { border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:6px; padding:12px 16px; margin:0 0 24px; background:var(--bg2); }
+  .summary-title { font-weight:600; margin:0 0 6px !important; font-size:14px; }
+  .summary ul { columns:2; column-gap:24px; margin:0 !important; padding-left:1.2em !important; font-size:14px; }
+  .callout { border-left:.25em solid var(--note); padding:8px 16px; margin:0 0 16px; }
+  .callout p { margin:0 !important; } .callout-title { font-weight:600; margin-bottom:4px !important; color:var(--note); }
+  .callout.tip { border-color:var(--tip); } .callout.tip .callout-title { color:var(--tip); }
+  .callout.important { border-color:var(--important); } .callout.important .callout-title { color:var(--important); }
+  .callout.warning { border-color:var(--warning); } .callout.warning .callout-title { color:var(--warning); }
+  .callout.caution { border-color:var(--caution); } .callout.caution .callout-title { color:var(--caution); }
+  .start { max-width: 1140px; }
+  .start-intro { font-size:16px; color:var(--mute); margin:0 0 24px; }
+  .step { margin:0 0 28px; }
+  .step-text { position:relative; padding-left:38px; margin-bottom:10px; }
+  .step-n { position:absolute; left:0; top:1px; width:26px; height:26px; border-radius:50%; background:var(--accbg); color:var(--acc);
+            font-weight:600; font-size:13px; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); }
+  .step h3 { margin:0 0 2px; font-size:16px; font-weight:600; }
+  .step p { margin:0; color:var(--mute); font-size:14px; }
+  .step pre + pre.out { margin-top:-1px; border-top:1px dashed #25302b; border-top-left-radius:0; border-top-right-radius:0; }
+  .step pre:not(.out):has(+ pre.out) { border-bottom-left-radius:0; border-bottom-right-radius:0; }
+  .pillars { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:0 0 8px; }
+  .pillars div { border:1px solid var(--line); border-top:3px solid var(--acc); border-radius:6px; padding:12px 14px; background:var(--bg); }
+  .pillars div:nth-child(2) { border-top-color:var(--tab); }
+  .pillars b { display:block; font-size:14px; margin-bottom:4px; } .pillars span { color:var(--mute); font-size:13px; }
+  .next { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  footer { margin-top:48px; color:var(--mute); font-size:12px; border-top:1px solid var(--line); padding-top:16px; }
+  .err { color:var(--danger); }
+  @media (max-width: 860px) {
+    .docs-layout { grid-template-columns:1fr; gap:0; }
+    .sidebar { position:static; max-height:none; border-right:0; border-bottom:1px solid var(--line); padding:0 0 12px; margin-bottom:16px; }
+    .summary ul { columns:1; } .anchor { display:none; }
+  }
+  .reportwrap { max-width: 100%; }
+  .reportwrap .markdown-body { max-width: 100%; }
+  .reportwrap table th, .reportwrap table td { white-space: nowrap; }
+  .reportwrap table td, .reportwrap table th { white-space: normal; }
+  
+  #code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; min-height: 130px; }
+  .step pre { white-space: pre; }
+
+  /* ---- landing story ---- */
+  .story h2 { font-size:20px; margin:34px 0 4px; border:0; padding:0; }
+  .story .sub { color:var(--mute); margin:0 0 16px; }
+  /* ---- upgraded "What happens today" strip ---- */
+  .strip {
+    display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:20px; align-items:stretch;
+  }
+  .frame {
+    border:1px solid var(--line); border-radius:12px; padding:20px;
+    background:var(--bg2); display:flex; flex-direction:column; gap:14px;
+    box-shadow:0 2px 10px rgba(0,0,0,.04); position:relative; min-width:0;
+  }
+  .frame-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .frame .k { font-size:11.5px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--mute); display:flex; align-items:center; gap:8px; }
+  .frame .k i {
+    font-style:normal; width:22px; height:22px; border-radius:50%; display:inline-grid; place-items:center;
+    font-size:12px; font-weight:700; background:var(--bg); border:1px solid var(--line); color:var(--fg);
+  }
+  .frame-day { font:11px ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--mute); background:var(--bg); border:1px solid var(--line); padding:2px 8px; border-radius:99px; }
+  .frame h3 { margin:0; font-size:17px; letter-spacing:-.01em; }
+
+  /* Card 1: Realistic Email UI */
+  .email-ui {
+    background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden;
+    box-shadow:0 4px 14px rgba(0,0,0,.06); flex:1; display:flex; flex-direction:column;
+  }
+  .email-chrome {
+    background:var(--bg); border-bottom:1px solid var(--line); padding:8px 12px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .email-dots { display:flex; gap:5px; }
+  .email-dots span { width:7px; height:7px; border-radius:50%; background:var(--line); }
+  .email-tag {
+    margin-left:auto; font-size:10.5px; font-weight:600; letter-spacing:.03em;
+    color:var(--warn); background:color-mix(in srgb, var(--warn) 14%, transparent);
+    border:1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+    padding:1px 7px; border-radius:4px;
+  }
+  .email-meta { padding:11px 14px 9px; border-bottom:1px dashed var(--line); font-size:12.5px; display:grid; gap:4px; }
+  .email-row { display:flex; align-items:center; gap:7px; color:var(--mute); }
+  .email-avatar {
+    width:20px; height:20px; border-radius:4px; background:var(--accbg); color:var(--acc);
+    font:700 10.5px ui-monospace,monospace; display:inline-grid; place-items:center; flex-shrink:0;
+  }
+  .email-sender { color:var(--fg); font-weight:600; white-space:nowrap; }
+  .email-addr { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+  .email-time { margin-left:auto; font-size:11px; white-space:nowrap; }
+  .email-subj { font-weight:600; color:var(--fg); font-size:13px; margin-top:2px; }
+  .email-body { padding:12px 14px; font-size:13px; line-height:1.55; color:var(--fg); }
+  .email-body code { font-size:12px; }
+  .email-date {
+    display:inline-block; font-weight:600; color:var(--tab);
+    background:color-mix(in srgb, var(--tab) 12%, transparent);
+    padding:0 5px; border-radius:4px; white-space:nowrap;
+  }
+
+  /* Card 2: Realistic Git Diff + Passing CI */
+  .git-ui {
+    background:#0d0f0e; border:1px solid #232926; border-radius:8px; overflow:hidden;
+    box-shadow:0 4px 14px rgba(0,0,0,.14); flex:1; display:flex; flex-direction:column;
+  }
+  .git-chrome {
+    background:#151917; border-bottom:1px solid #232926; padding:8px 12px;
+    display:flex; align-items:center; justify-content:space-between;
+    font:12px ui-monospace,SFMono-Regular,Menlo,monospace; color:#9aa29d;
+  }
+  .git-badge { color:#7fdcb6; background:#142820; border:1px solid #214536; padding:1px 7px; border-radius:4px; font-size:10.5px; }
+  .git-lines { padding:12px 0; font:12.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace; flex:1; overflow-x:auto; }
+  .git-line { display:flex; padding:1px 14px; white-space:nowrap; }
+  .git-line .ln { width:26px; color:#5a635e; user-select:none; flex-shrink:0; }
+  .git-line.ctx { color:#8b948f; }
+  .git-line.del { background:rgba(239,111,94,.13); color:#f49b8e; }
+  .git-line.add { background:rgba(95,207,171,.13); color:#8be3c1; }
+  .git-ci {
+    border-top:1px solid #232926; background:#111513; padding:8px 12px;
+    display:flex; align-items:center; gap:7px; font-size:12px; color:#8be3c1; white-space:nowrap;
+  }
+  .git-ci b { font-weight:600; }
+  .git-ci span { margin-left:auto; color:#6d7772; font-family:ui-monospace,monospace; font-size:11px; }
+
+  /* Card 3: Production Alert / Incident Card */
+  .frame.bad {
+    border-color:color-mix(in srgb, var(--danger) 50%, var(--line));
+    background:linear-gradient(180deg, color-mix(in srgb, var(--danger) 6%, var(--bg2)) 0%, var(--bg2) 100%);
+  }
+  .frame.bad .k i { background:var(--danger); border-color:var(--danger); color:#fff; }
+  .alert-ui {
+    background:var(--card); border:1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+    border-radius:8px; overflow:hidden; box-shadow:0 4px 14px rgba(192,57,43,.08);
+    flex:1; display:flex; flex-direction:column;
+  }
+  .alert-hd {
+    background:color-mix(in srgb, var(--danger) 12%, var(--card));
+    border-bottom:1px solid color-mix(in srgb, var(--danger) 25%, var(--line));
+    padding:8px 12px; display:flex; align-items:center; gap:7px;
+    font-size:12px; font-weight:600; color:var(--danger);
+  }
+  .pulse-dot {
+    width:7px; height:7px; border-radius:50%; background:var(--danger); flex-shrink:0;
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+  .alert-hd span { margin-left:auto; font:11px ui-monospace,monospace; opacity:.85; }
+  .boom { margin:0; padding:10px 14px; list-style:none; font-size:13px; display:grid; gap:8px; flex:1; }
+  .boom li {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-bottom:7px; border-bottom:1px dashed var(--line2);
+  }
+  .boom li:last-child { border-bottom:0; padding-bottom:0; }
+  .boom .lbl { color:var(--fg); display:flex; align-items:center; gap:7px; }
+  .boom .lbl:before { content:"✕"; color:var(--danger); font-weight:700; font-size:11px; flex-shrink:0; }
+  .boom .pill {
+    font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace; white-space:nowrap; flex-shrink:0;
+    color:var(--danger); background:color-mix(in srgb, var(--danger) 11%, transparent);
+    padding:2px 7px; border-radius:4px;
+  }
+
+  /* Break to 1 column earlier so cards never get squished on medium viewports */
+  @media (max-width: 980px) {
+    .strip { grid-template-columns:1fr; }
+  }
+  
+  
+  .vs { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .req { grid-column:1/-1; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; background:#0d0f0e; color:#cfd6d2; border-radius:8px; padding:12px 14px; }
+  .req span { color:#7d8782; }
+  .ans { border-radius:10px; border:1px solid var(--line); overflow:hidden; }
+  .ans .hd { display:flex; justify-content:space-between; gap:8px; padding:10px 14px; font-size:13px; background:var(--bg2); border-bottom:1px solid var(--line); }
+  .ans .hd b { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .ans .body { font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; padding:16px 14px; background:#050605; color:#9fe3bf; min-height:58px; }
+  .ans.bad .body { color:#f2b4a9; }
+  .ans .ft { padding:10px 14px; font-size:13px; display:flex; flex-wrap:wrap; gap:6px 14px; }
+  .tag { font-weight:600; } .tag.ok { color:var(--acc); } .tag.no { color:var(--danger); }
+  .punch { margin:14px 0 0; font-size:15px; }
+  .tl { border:1px solid var(--line); border-radius:10px; padding:18px 16px 14px; background:var(--bg2); }
+  .tl-ends { display:flex; justify-content:space-between; font-size:13px; color:var(--mute); margin-bottom:8px; }
+  .tl-ends b { color:var(--fg); } .tl-ends .cut b { color:var(--danger); }
+  .tl-bar { display:flex; height:40px; border-radius:6px; overflow:hidden; gap:2px; }
+  .tl-bar div { min-width:48px; display:grid; place-items:center; font-size:12px; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; padding:0 4px; }
+  .tl-bar .p1 { background:#1f7d65; } .tl-bar .p2 { background:#26937a; } .tl-bar .p3 { background:#c4673a; }
+  .tl-bar .p4 { background:#3a8a9c; } .tl-bar .p5 { background:#2f6f86; } .tl-bar .p6 { background:#5c6b64; }
+  .tl-bar .gap { background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in srgb,var(--mute) 25%,transparent) 6px 8px); color:var(--mute); }
+  .tl-legend { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 18px; margin-top:16px; font-size:13.5px; }
+  .tl-legend div { padding-left:14px; border-left:3px solid var(--c); }
+  .tl-legend b { display:block; font-size:14px; }
+  .tl-legend code { font-size:12px; }
+  .win { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+  .win > div { border-radius:10px; padding:14px 16px; border:1px solid var(--line); font-size:14px; }
+  .win .w0 { border-color:color-mix(in srgb, var(--danger) 45%, var(--line)); }
+  .win .w1 { border-color:color-mix(in srgb, var(--acc) 60%, var(--line)); background:var(--accbg); }
+  .win h4 { margin:0 0 6px; font-size:14px; }
+  .win ul { margin:0; padding-left:18px; }
+  .who { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .who div { border:1px solid var(--line); border-radius:10px; padding:14px 16px; font-size:14px; }
+  .who b { display:block; margin-bottom:4px; }
+  @media (max-width: 760px) {
+    .strip, .vs, .tl-legend, .win, .who { grid-template-columns:1fr; }
+    .tl-bar { height:auto; flex-direction:column; } .tl-bar div { padding:8px; justify-content:start; place-items:center start; }
+    .tl-bar div[style] { flex:none !important; }
+  }
+  tr.gone td { color:var(--danger); } tr.gone td code { color:var(--danger); }
+  @media (max-width: 760px) {
+    nav.tabs { flex-wrap:wrap; overflow-x:visible; gap:2px 4px; }
+    nav.tabs button { padding:8px 10px; }
+    .pip button, pre .copy, .copy { font-size:14px; padding:8px 12px; min-height:36px; min-width:56px; }
+    pre .copy { top:4px; right:4px; }
+  }
+  @media (max-width: 480px) { .brand .sep, .brand .crumb { display:none; } }
+</style>
+<script>
+try { var t = localStorage.getItem("pq-theme") || "dark"; if (t !== "auto") document.documentElement.setAttribute("data-theme", t); }
+catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+</script>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="#" onclick="openTab('start');return false;">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="9" width="30" height="22" rx="3" fill="none" stroke="var(--acc)" stroke-width="3"/><path d="M14 16l6 4-6 4M22 25h6" stroke="var(--tab)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    PreCut <span class="sep">/</span> <span class="crumb" id="crumb">Get started</span>
+  </a>
+  <div class="theme" role="group" aria-label="Theme"><button data-theme="dark">Night</button><button data-theme="light">Day</button><button data-theme="auto">Auto</button></div>
+</div></header>
+<main>
+  <div class="hero">
+  <h1>Cut over before your model is cut off.</h1>
+  <p class="lede">PreCut checks if the AI models in your code are about to retire, tests the replacement on your own real traffic before users see it, and lets you switch gradually with a one-command undo button.</p>
+  <p class="quiet">Free and open source · Python, no dependencies</p>
+  <div><span class="pip">pip install precut <button data-copy="pip install precut">copy</button></span></div>
+  <p class="badges" id="badges">Loading the retirement catalog…</p>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="start" class="on">Get started</button>
+    <button data-tab="check">Check my code</button>
+    <button data-tab="calendar">Retirement calendar</button>
+    <button data-tab="report">Sample report</button>
+    <button data-tab="docs">Docs</button>
+  </nav>
+
+  <section id="tab-start" class="on"><div class="start story">
+
+   <h2 style="margin-top:6px">What happens today</h2>
+    <p class="sub">Every team using an AI API goes through this, usually several times a year:</p>
+    <div class="strip">
+      <!-- STEP 1: EMAIL -->
+      <div class="frame">
+        <div class="frame-top">
+          <div class="k"><i>1</i>An email</div>
+          <span class="frame-day">Day 0</span>
+        </div>
+        <h3>Your model is retiring</h3>
+        <div class="email-ui">
+          <div class="email-chrome">
+            <div class="email-dots"><span></span><span></span><span></span></div>
+            <span class="email-tag">Deprecation Notice</span>
+          </div>
+          <div class="email-meta">
+            <div class="email-row">
+              <span class="email-avatar">AI</span>
+              <span class="email-sender">AI Provider</span>
+              <span class="email-addr">&lt;noreply@provider.example&gt;</span>
+              <span class="email-time">09:14</span>
+            </div>
+            <div class="email-subj">Action required: acme-chat-v2 retirement</div>
+          </div>
+          <div class="email-body">
+            <code>acme-chat-v2</code> will be shut off on <span class="email-date">14 September</span>.
+            We recommend migrating your workloads to <code>acme-chat-v3</code> before the cut-off.
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: GIT DIFF -->
+      <div class="frame">
+        <div class="frame-top">
+          <div class="k"><i>2</i>You swap</div>
+          <span class="frame-day">Day 29</span>
+        </div>
+        <h3>Change one line, ship</h3>
+        <div class="git-ui">
+          <div class="git-chrome">
+            <span>src/extract.py</span>
+            <span class="git-badge">+1 −1</span>
+          </div>
+          <div class="git-lines">
+            <div class="git-line ctx"><span class="ln">14</span><span>res = client.chat.create(</span></div>
+            <div class="git-line del"><span class="ln">15</span><span>- &nbsp;model="acme-chat-v2",</span></div>
+            <div class="git-line add"><span class="ln">15</span><span>+ &nbsp;model="acme-chat-v3",</span></div>
+            <div class="git-line ctx"><span class="ln">16</span><span>&nbsp;&nbsp;&nbsp;messages=prompt)</span></div>
+          </div>
+          <div class="git-ci">
+            <b>&#10003; CI passed</b> · 42/42 tests green <span>0 errors</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: PRODUCTION BREAKS -->
+      <div class="frame bad">
+        <div class="frame-top">
+          <div class="k"><i>3</i>Surprise</div>
+          <span class="frame-day" style="color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,var(--line))">Day 30</span>
+        </div>
+        <h3>Production quietly breaks</h3>
+        <div class="alert-ui">
+          <div class="alert-hd">
+            <i class="pulse-dot"></i>
+            Live traffic · prod-api
+            <span>HTTP 200</span>
+          </div>
+          <ul class="boom">
+            <li><span class="lbl">Answers switch to prose</span><span class="pill">schema drift</span></li>
+            <li><span class="lbl">Parser fails downstream</span><span class="pill">4 in 10 reqs</span></li>
+            <li><span class="lbl">Output tokens &amp; bill spike</span><span class="pill">10&times; cost</span></li>
+            <li><span class="lbl">First alert is a support ticket</span><span class="pill">from users</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <h2>Same request, two models</h2>
+    <p class="sub">An illustrative case: reading a number from a document.</p>
+    <div class="vs">
+      <div class="req"><span>prompt &rarr;</span> What is the invoice total? Reply with the number only.<br><span>your code &rarr;</span> total = float(answer)</div>
+      <div class="ans"><div class="hd"><b>acme-chat-v2</b><span>today</span></div>
+        <div class="body">42.17</div>
+        <div class="ft"><span class="tag ok">&#10003; float() works</span><span>2 tokens</span></div></div>
+      <div class="ans bad"><div class="hd"><b>acme-chat-v3</b><span>official successor</span></div>
+        <div class="body">The invoice total is $42.17.</div>
+        <div class="ft"><span class="tag no">&#10007; float() crashes</span><span>27 tokens</span></div></div>
+    </div>
+    <p class="punch">The new model is not worse. It is <b>different</b>, and your code was written for the old one.
+      PreCut finds these differences on your real traffic <b>before</b> users do.</p>
+
+    <h2>With PreCut: switched well before the cut-off</h2>
+    <p class="sub">A 30-day timeline, one command per block.</p>
+    <div class="tl">
+      <div class="tl-ends"><span><b>Today</b> &middot; 15 Aug</span><span class="cut"><b>&#10007; Cut-off</b> &middot; 14 Sep, calls fail</span></div>
+      <div class="tl-bar">
+        <div class="p1" style="flex:1">Know</div><div class="p2" style="flex:3">Rehearse</div><div class="p3" style="flex:3">Fix prompt</div>
+        <div class="p4" style="flex:3">Shadow</div><div class="p5" style="flex:6">Canary 1% &rarr; 100%</div><div class="p6" style="flex:2">Done</div>
+        <div class="gap" style="flex:12">12 days of margin</div>
+      </div>
+      <div class="tl-legend">
+        <div style="--c:#1f7d65"><b>Know</b>Which models you use, when each one retires, what replaces it. <code>precut status</code></div>
+        <div style="--c:#26937a"><b>Rehearse</b>Replay 120 of your real requests on the successor and on cheaper options. <code>precut run</code></div>
+        <div style="--c:#c4673a"><b>Fix prompt</b>Test a new prompt on the new model. Here: 58% &rarr; 100% of answers correct. <code>--prompt</code></div>
+        <div style="--c:#3a8a9c"><b>Shadow</b>The new model answers in the background; users still get the old one. <code>rollout shadow</code></div>
+        <div style="--c:#2f6f86"><b>Canary</b>1%, 5%, 20%, 50%, then all users, with automatic health checks. <code>rollout start</code></div>
+        <div style="--c:#5c6b64"><b>Done</b>The old model stays as a backup for two weeks. Undo is one command. <code>rollout rollback</code></div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="w0"><h4>Without PreCut</h4><ul><li>Find the problem in production</li><li>Patch under pressure</li><li>Surprise bill at month end</li></ul></div>
+      <div class="w1"><h4>With PreCut</h4><ul><li>Problem found on day 4, with examples</li><li>Prompt fixed and tested before any user sees it</li>
+        <li>Cost known in advance: here a cheaper option saves 50% a month</li></ul></div>
+    </div>
+
+    <h2>Who it is for</h2>
+    <div class="who">
+      <div><b>A developer with one app</b>Run <code>precut status</code> once to see what retires; rehearse when a date gets close.</div>
+      <div><b>A team in production</b>Record traffic, gate the swap in CI, roll out through a canary instead of a big-bang switch.</div>
+      <div><b>Anyone cutting costs</b>The same rehearsal compares cheaper models and hosts on your own requests, not on benchmarks.</div>
+    </div>
+    <p class="meta" style="margin-top:12px">Illustrative project. Everything runs on your machine. Your prompts are never sent to PreCut.</p>
+
+    <h2>How it works</h2>
+    <br>
+<!--STEPS-->
+    <div class="next">
+      <button class="go" data-goto="check">Check my code</button>
+      <button class="ghost" data-goto="calendar">See what retires soon</button>
+      <button class="ghost" data-goto="docs">Read the docs</button>
+    </div>
+  </div></section>
+
+  <section id="tab-check">
+    <p class="meta">Paste code, a config file, or model names (the check runs in this page, nothing is sent anywhere).</p>
+    <textarea id="code" spellcheck="false">client.chat.completions.create(model="gpt-4.1-mini", messages=msgs)
+SUMMARY_MODEL = "claude-3-7-sonnet-20250219"
+llm: gemini-2.5-flash
+legacy_fallback: claude-2.1</textarea>
+    <div class="row"><button class="go" id="checkgo">Check</button></div>
+    <div id="checkout"></div>
+  </section>
+
+  <section id="tab-calendar">
+    <div class="row">
+      <label>Within<select id="caldays"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="180">180 days</option><option value="365">a year</option></select></label>
+      <label>Search<input id="calq" placeholder="gpt, claude, llama…" style="width:220px"></label>
+      <label>Hosts<select id="calhost"><option value="main">Model makers and main hosts</option><option value="all">All hosts and clouds</option></select></label>
+    </div>
+    <div id="calout"></div>
+  </section>
+
+  <section id="tab-report">
+    <p class="meta">What <code>precut run</code> writes, from a sample project replayed on stand-in models that mimic a chatty successor
+      and a close alternative. <br>Obviously, your report uses your requests and real provider calls.</p>
+    <div class="reportwrap"><!--REPORT--></div>
+  </section>
+  
+  <section id="tab-docs"><div id="docs"><!--DOCS--></div></section>
+
+  <footer>Retirement dates and successors source: LiteLLM model file (<span id="snap">loading</span>), refreshed in browser on each visit.
+    Confirm critical dates with the provider. MIT licence.</footer>
+</main>
+<!--DATA-->
+<script>
+"use strict";
+const INLINE = id => { try { return JSON.parse(document.getElementById(id).textContent); } catch (e) { return null; } };
+const $ = s => document.querySelector(s);
+const LIVE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
+const LABS = ["openai","anthropic","gemini","mistral","xai","deepseek"];
+const MAIN = new Set([...LABS, "nebius","together_ai","fireworks_ai","groq","deepinfra","openrouter","cerebras","sambanova","novita","hyperbolic","bedrock","bedrock_converse","azure","vertex_ai-anthropic_models","vertex_ai-language-models"]);
+const MAKERS = [[/^claude/,"anthropic"],[/^(gpt|o\d|chatgpt)/,"openai"],[/^gemini/,"gemini"],[/^(mistral|mixtral|ministral|codestral|magistral|devstral|pixtral)/,"mistral"],[/^grok/,"xai"],[/^deepseek/,"deepseek"]];
+let CAT = [], BYNAME = new Map(), BYID = new Map();
+
+(function theme() {
+  const root = document.documentElement; let pref = "dark";
+  try { pref = localStorage.getItem("pq-theme") || "dark"; } catch (e) {}
+  const apply = p => { if (p === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", p);
+    document.querySelectorAll(".theme button").forEach(b => b.classList.toggle("on", b.dataset.theme === p));
+    try { localStorage.setItem("pq-theme", p); } catch (e) {} };
+  document.querySelectorAll(".theme button").forEach(b => b.onclick = () => apply(b.dataset.theme)); apply(pref);
+})();
+
+function canonical(raw) {
+  let n = raw.split("/").pop().toLowerCase().replace(/^(meta-(?=llama)|meta\.|anthropic\.|@cf-)/, "").replace(/v(\d+)p(\d+)/g, "$1.$2");
+  for (let i = 0; i < 4; i++) n = n.replace(/(-instruct|-turbo|-fp8.*|-maas|-versatile|-latest|:free|-chat|-spot|-flex|-hf)$/, "");
+  for (let i = 0; i < 2; i++) n = n.replace(/-\d{8}$|-\d{4}-\d{2}-\d{2}$|@.*$|-v\d+:\d+$/, "");
+  return n;
+}
+const apiId = m => { for (const p of [m.host + "/", "openrouter/"]) if (m.id.startsWith(p)) return m.id.slice(p.length); return m.id; };
+function parse(raw) {
+  const out = [];
+  for (const [id, v] of Object.entries(raw)) {
+    if (!v || v.mode !== "chat" || v.input_cost_per_token == null) continue;
+    out.push({ id, name: canonical(id), host: v.litellm_provider, i: +v.input_cost_per_token, o: +(v.output_cost_per_token || 0),
+               retires: v.deprecation_date || null, successor: v.successor_model || null });
+  }
+  CAT = out; BYNAME = new Map(); BYID = new Map();
+  for (const m of out) { BYID.set(m.id, m); (BYNAME.get(m.name) || BYNAME.set(m.name, []).get(m.name)).push(m); }
+}
+function makerHost(w) { if (/[\/@]/.test(w) || /^(anthropic|us|eu|global)\./.test(w)) return null; const s = w.toLowerCase(); const hit = MAKERS.find(([re]) => re.test(s)); return hit ? hit[1] : null; }
+function find(written) {
+  if (BYID.has(written)) return BYID.get(written);
+  const hits = (BYNAME.get(canonical(written)) || []).concat(CAT.filter(m => apiId(m) === written));
+  if (!hits.length) return null;
+  return hits.sort((a, b) => (LABS.includes(a.host) ? LABS.indexOf(a.host) : 99) - (LABS.includes(b.host) ? LABS.indexOf(b.host) : 99) || a.i - b.i)[0];
+}
+function retirement(m) {
+  if (m.retires) return [m.retires, m.successor, m.host];
+  const same = (BYNAME.get(m.name) || []).filter(x => x.retires).sort((a, b) => a.retires < b.retires ? -1 : 1);
+  return same.length ? [same[0].retires, same[0].successor, same[0].host] : [null, null, null];
+}
+function successorOf(m) {
+  const [, succ] = retirement(m); if (!succ) return null;
+  let s = BYID.get(succ) || find(succ) || find(canonical(succ));
+  if (s && !LABS.includes(s.host)) { const own = (BYNAME.get(s.name) || []).filter(x => LABS.includes(x.host)); if (own.length) s = own.sort((a, b) => a.i - b.i)[0]; }
+  return s;
+}
+const daysLeft = d => d ? Math.round((new Date(d.slice(0, 10) + "T00:00:00Z") - new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z")) / 864e5) : null;
+const isPinned = s => /(\d{8}|\d{4}-\d{2}-\d{2}|-\d{4}$|-v\d+:\d+)/.test(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const when = d => d == null ? "-" : d > 0 ? `in ${d} days` : d === 0 ? "today" : `<b class="c-over">retired ${-d} days ago</b>`;
+
+function badge(state) {
+  const n = CAT.filter(m => m.retires).length;
+  $("#badges").innerHTML = `${CAT.length.toLocaleString()} models · ${n.toLocaleString()} with a retirement date · ${state} · <button class="ghost" id="refresh" style="padding:2px 8px">refresh</button>`;
+  $("#refresh").onclick = () => goLive(true);
+}
+async function goLive(manual) {
+  try { const r = await fetch(LIVE, { cache: manual ? "reload" : "default" }); if (!r.ok) throw new Error("HTTP " + r.status);
+    parse(await r.json()); $("#snap").textContent = "live"; badge(`<b style="color:var(--acc)">● live</b>, fetched ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}`); refreshViews();
+  } catch (e) { badge(`snapshot ${SNAP} (live data unavailable: ${esc(e.message)})`); }
+}
+
+// ---- check my code -------------------------------------------------------------------------
+const TOKEN = /[A-Za-z0-9][A-Za-z0-9._:\/@\-]{2,120}/g;
+// names that look like a model even when the catalog no longer lists them (long-retired IDs)
+const MODEL_SHAPED = /^(?:[\w.-]+\/)*(?:gpt-|chatgpt-|o[1-9](?:-|$)|text-(?:davinci|curie|babbage|ada)|davinci|code-davinci|claude-|claude\d|anthropic\.claude|gemini-|palm-?2|chat-bison|text-bison|codechat-bison|llama|meta-llama|mistral|mixtral|ministral|codestral|magistral|command(?:-|$)|grok-|deepseek|qwen|phi-\d|jamba|titan-|nova-|kimi|glm-|gemma)/i;
+const modelShaped = s => MODEL_SHAPED.test(s) && /\d/.test(s);
+function tokens(line) {   // every token on the line, whatever key or syntax surrounds it
+  return [...line.matchAll(TOKEN)].map(m => m[0].replace(/[.:,\-\/]+$/, "")).filter(t => t.length >= 3 && /\d/.test(t) && !/^(https?|\/|\.\/)/.test(t));
+}
+function check() {
+  const found = new Map(), unknown = new Map();
+  $("#code").value.split("\n").forEach((line, i) => {
+    const hits = [];
+    for (const s of tokens(line)) { const m = find(s); if (m) { hits.push(s); (found.get(s) || found.set(s, { m, lines: [] }).get(s)).lines.push(i + 1); } }
+    for (const s of tokens(line)) if (!find(s) && modelShaped(s) && !hits.some(h => h.includes(s))) (unknown.get(s) || unknown.set(s, []).get(s)).push(i + 1);
+  });
+  const out = $("#checkout");
+  if (!found.size && !unknown.size) { out.innerHTML = '<p class="meta">No model names found.</p>'; return; }
+  const rows = [], advice = [];
+  for (const [w, { m, lines }] of found) {
+    const [date, , src] = retirement(m), d = daysLeft(date), s = successorOf(m);
+    const pc = s && (3 * m.i + m.o) > 0 ? `${(((3 * s.i + s.o) / (3 * m.i + m.o) - 1) * 100).toFixed(0)}%` : "";
+    rows.push(`<tr><td><code>${esc(w)}</code></td><td>${date || "-"}</td><td>${when(d)}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td><td>${pc && !pc.startsWith("-") ? "+" + pc : pc}</td><td>${[...new Set(lines)].join(", ")}</td></tr>`);
+    if (d != null && d < 0) advice.push(`<b>${esc(w)}</b> is listed as retired since ${date}${src && src !== (makerHost(w) || m.host) ? ` (date from ${esc(src)} listings)` : ""}. Calls may already fail.`);
+    else if (d != null && d <= 90) advice.push(`<b>${esc(w)}</b> retires ${when(d)}: <code>precut plan ${esc(w)}</code>, then <code>precut run -m ${esc(w)} -c successor</code>.`);
+    if (!isPinned(w)) advice.push(`<b>${esc(w)}</b> is an alias: its weights can change without notice. Pin a dated snapshot.`);
+  }
+  for (const w of unknown.keys()) advice.push(`<b>${esc(w)}</b> is not in the catalog. Long-retired models drop out of it, so this may already fail: check with the provider.`);
+  out.innerHTML = (rows.length ? `<div class="wrap"><table><thead><tr><th>model</th><th>retires</th><th>when</th><th>official successor</th><th>price change</th><th>line</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : "")
+    + (unknown.size ? `<h3 class="c-over" style="font-size:15px;margin:18px 0 6px">Not in catalog, may already be retired</h3><div class="wrap"><table><thead><tr><th>model</th><th>line</th></tr></thead><tbody>`
+       + [...unknown].map(([w, l]) => `<tr><td><code>${esc(w)}</code></td><td>${[...new Set(l)].join(", ")}</td></tr>`).join("") + "</tbody></table></div>" : "")
+    + (advice.length ? `<div class="callout warning" style="margin-top:16px"><p class="callout-title">What to do</p>${advice.map(a => `<p>${a}</p>`).join("")}</div>` : "")
+    + `<p class="meta">On your machine, <code>precut status</code> scans the whole repository and checks fallbacks and hard-coded IDs too.</p>`;
+}
+
+// ---- calendar ----------------------------------------------------------------------------------
+function calRow(m, retired) {
+  const s = successorOf(m), d = daysLeft(m.retires);
+  return `<tr${retired ? ' class="gone"' : ""}><td>${m.retires}</td><td><code>${esc(apiId(m))}</code></td><td>${esc(m.host)}</td><td>${when(d)}</td><td>${s ? `<code>${esc(apiId(s))}</code>` : "-"}</td></tr>`;
+}
+function calendar() {
+  const days = +$("#caldays").value, q = $("#calq").value.trim().toLowerCase(), all = $("#calhost").value === "all";
+  const host = m => all || MAIN.has(m.host), byDate = (a, b) => a.retires < b.retires ? -1 : a.retires > b.retires ? 1 : a.id < b.id ? -1 : 1;
+  const rows = CAT.filter(m => { const d = daysLeft(m.retires); return d != null && d >= 0 && d <= days && host(m) && (!q || m.id.toLowerCase().includes(q)); }).sort(byDate);
+  // a name search also shows what already retired, so nobody reads "nothing" as "safe"
+  const gone = q ? CAT.filter(m => { const d = daysLeft(m.retires); return d != null && d < 0 && host(m) && m.id.toLowerCase().includes(q); }).sort(byDate) : [];
+  const head = '<div class="wrap"><table><thead><tr><th>retires</th><th>model</th><th>host</th><th>when</th><th>official successor</th></tr></thead><tbody>';
+  let html = "";
+  if (gone.length) html += `<h3 class="c-over" style="font-size:15px;margin:4px 0 6px">Already retired (${gone.length})</h3>` + head + gone.slice(0, 200).map(m => calRow(m, true)).join("") + "</tbody></table></div>";
+  if (rows.length) html += `<p class="meta">${rows.length} retirements in the next ${days} days.</p>` + head + rows.slice(0, 600).map(m => calRow(m, false)).join("") + "</tbody></table></div>";
+  if (!html) {
+    const known = q && CAT.some(m => m.id.toLowerCase().includes(q));
+    html = !q ? '<p class="meta">Nothing retires in that window.</p>'
+      : known ? `<p class="meta">Models matching <code>${esc(q)}</code> have no retirement date in that window${all ? "" : " (try All hosts and clouds)"}.</p>`
+      : `<div class="callout warning"><p class="callout-title">Not in catalog</p><p><code>${esc(q)}</code> is not in the catalog.${modelShaped(q) ? " Long-retired models drop out of it, so it may already be retired: check with the provider." : ""}</p></div>`;
+  }
+  $("#calout").innerHTML = html;
+}
+function refreshViews() { if ($("#tab-calendar").classList.contains("on")) calendar(); if ($("#checkout").innerHTML) check(); }
+
+// ---- navigation ---------------------------------------------------------------------------------
+function openTab(name) {
+  document.querySelectorAll("nav.tabs button, section").forEach(x => x.classList.remove("on"));
+  document.querySelector(`nav.tabs [data-tab=${name}]`).classList.add("on"); $("#tab-" + name).classList.add("on");
+  $("#crumb").textContent = document.querySelector(`nav.tabs [data-tab=${name}]`).textContent;
+  if (name === "calendar") calendar();
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
+document.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { openTab(b.dataset.goto); window.scrollTo({ top: 0 }); });
+["#caldays", "#calq", "#calhost"].forEach(s => $(s).addEventListener("input", calendar));
+$("#checkgo").onclick = check;
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.copy); b.textContent = "copied"; setTimeout(() => b.textContent = "copy", 1200); });
+document.querySelectorAll("pre .copy").forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = "copied"; setTimeout(() => b.textContent = "copy", 1200); });
+function openHash() { const id = decodeURIComponent(location.hash.slice(1)); const el = id && document.getElementById(id); if (el && el.closest("#tab-docs")) { openTab("docs"); setTimeout(() => el.scrollIntoView(), 0); } }
+window.addEventListener("hashchange", openHash); openHash();
+(function () {
+  const links = [...document.querySelectorAll(".sidebar a")], map = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { links.forEach(a => a.classList.remove("active")); map.get(e.target.id)?.classList.add("active"); } }), { rootMargin: "-80px 0px -70% 0px" });
+  map.forEach((a, id) => { const h = document.getElementById(id); if (h) io.observe(h); });
+})();
+
+const SNAP_DATA = INLINE("data-catalog"), SNAP = SNAP_DATA ? SNAP_DATA.snapshot : "";
+if (SNAP_DATA) { parse(SNAP_DATA.models); $("#snap").textContent = "snapshot " + SNAP; badge(`snapshot ${SNAP} · fetching live data…`); }
+goLive(false);
+</script>
+</body>
+</html>
