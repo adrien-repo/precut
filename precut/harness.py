@@ -90,20 +90,54 @@ def assign_buckets(cases: list[Case], edges: list[int] | None = None) -> list[in
     """Writes case.meta['bucket'] on every case, plus how many recorded cases share its bucket
     (meta['bucket_traffic'] out of meta['traffic_total']), so shares reflect real traffic even
     after sampling. Returns the length edges used."""
-    edges = edges or length_edges(cases)
+    source = "fixed" if edges else f"computed from {len(cases):,} recorded requests"
+    edges = list(edges) if edges else length_edges(cases)
     counts = defaultdict(int)
     for c in cases:
         c.meta["bucket"] = bucket(c, edges)
         counts[c.meta["bucket"]] += 1
     for c in cases:
         c.meta["bucket_traffic"], c.meta["traffic_total"] = counts[c.meta["bucket"]], len(cases)
+        c.meta["length_edges"], c.meta["edges_source"] = edges, source
     return edges
 
 
-def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7) -> list[Case]:
+def read_edges(spec: str) -> list[int]:
+    """Length cutoffs to reuse: "203,242,258", or a previous JSON report (so two runs stay comparable)."""
+    from pathlib import Path
+    if Path(spec).exists():
+        data = json.loads(Path(spec).read_text(encoding="utf-8"))
+        edges = data.get("length_edges") if isinstance(data, dict) else None
+        if not edges:
+            raise ValueError(f"{spec} has no length_edges (reports from precut 0.1.5 or later have them)")
+        return [int(x) for x in edges]
+    edges = [int(x.replace("_", "")) for x in spec.split(",")]
+    if len(edges) != 3 or edges != sorted(edges):
+        raise ValueError("--length-edges needs three increasing numbers, e.g. 203,242,258")
+    return edges
+
+
+def edges_of(outcomes) -> tuple[list[int] | None, str | None]:
+    for o in outcomes:
+        if "length_edges" in o.case.meta:
+            return o.case.meta["length_edges"], o.case.meta.get("edges_source")
+    return None, None
+
+
+def edges_line(outcomes) -> str | None:
+    edges, source = edges_of(outcomes)
+    if not edges:
+        return None
+    return (f"length cutoffs {edges[0]:,} / {edges[1]:,} / {edges[2]:,} chars ({source}); "
+            f"reuse them with --length-edges {edges[0]},{edges[1]},{edges[2]} to compare runs")
+
+
+def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7,
+               edges: list[int] | None = None) -> list[Case]:
     """Up to per_bucket cases from each bucket (rare buckets keep all of theirs), then at most total,
-    taken round-robin so every bucket stays represented. Buckets come from the whole recorded set."""
-    assign_buckets(cases)
+    taken round-robin so every bucket stays represented. Buckets come from the whole recorded set;
+    pass edges (e.g. from an earlier report) to keep the length cutoffs fixed across runs."""
+    assign_buckets(cases, edges)
     groups = defaultdict(list)
     for c in cases:
         groups[c.meta["bucket"]].append(c)

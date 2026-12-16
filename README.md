@@ -244,7 +244,8 @@ A day of recorded traffic is mostly the common path, while migrations tend to br
 - **per bucket:** up to `--per-bucket 40` cases are kept; rare buckets keep all of theirs;
 - **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge* and cannot let a candidate pass as safe;
 - **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, case count, pass rate and worst examples;
-- **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is.
+- **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is;
+- **comparable runs:** length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used, and `--length-edges` reuses them: `--length-edges 203,242,258`, or pass last week's JSON report.
 
 ```output
 gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases)
@@ -263,7 +264,7 @@ What each rehearsal feature does:
 | part | details |
 |---|---|
 | comparison | Type-aware: JSON (keys and values), numbers (`8,492,014` = `8492014`; whole numbers such as IDs must match exactly, decimals within 0.5%), labels, text, and tool calls (name and arguments, field by field). Verdicts: `same`, `close`, `changed`, `format`, `refusal`, `error` |
-| sampling | By bucket (length quartile × tools × structured output): `--per-bucket 40`, `--bucket-floor 5`, `--samples 300` in total |
+| sampling | By bucket (length quartile × tools × structured output): `--per-bucket 40`, `--bucket-floor 5`, `--samples 300` in total, `--length-edges` to keep cutoffs fixed across runs |
 | noise floor | Today's model is re-run on a sample; candidates are judged against its own baseline variability |
 | judge (`--judge auto`) | A model from a different family scores changed answers 0–10 on accuracy, completeness, and format; passes at `0.85` (`--threshold`) |
 | checks | `--expect json:order_id,category` (or `number`, `label:a,b`) and `--check file.py:fn` for custom downstream rules |

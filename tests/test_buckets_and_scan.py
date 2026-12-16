@@ -163,3 +163,24 @@ def test_site_builds(tmp_path):
     assert out.returncode == 0, out.stderr[-600:]
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "<!--STEPS-->" not in page and "precut status" in page and 'id="data-catalog"' in page
+
+
+def test_length_cutoffs_are_saved_and_reusable(tmp_path):
+    """Quartile cutoffs move with traffic; reports keep them, and a later run can reuse them."""
+    import json as _json
+    from precut import demo
+    from precut.harness import read_edges
+    demo.run(str(tmp_path / "a"), quiet=True)
+    rep = next((tmp_path / "a" / ".precut" / "reports").glob("*.json"))
+    data = _json.loads(rep.read_text(encoding="utf-8"))
+    edges = data["length_edges"]
+    assert len(edges) == 3 and "computed from" in data["length_edges_source"]
+    for ext in ("md", "html"):
+        txt = rep.with_suffix("." + ext).read_text(encoding="utf-8")
+        assert f"{edges[0]:,} / {edges[1]:,} / {edges[2]:,} chars" in txt
+    assert read_edges(str(rep)) == edges                                   # from a saved report
+    assert read_edges("100,1_000,5000") == [100, 1000, 5000]              # or typed
+    # fixed cutoffs: new traffic with a different length mix keeps the same bucket definitions
+    shifted = [_case(i, "z" * (50 + 40 * i)) for i in range(40)]
+    picked = stratified(shifted, edges=edges)
+    assert all(c.meta["length_edges"] == edges and c.meta["edges_source"] == "fixed" for c in picked)

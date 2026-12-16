@@ -168,6 +168,7 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
   <li><b>Floor:</b> a bucket with fewer than <code>--bucket-floor 5</code> cases is shown as <i>too few to judge</i> and cannot let a candidate pass as safe.</li>
   <li><b>Verdict:</b> each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, count, pass rate and worst examples.</li>
   <li><b>Coverage:</b> sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate <b>weighted by real traffic</b>, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is.</li>
+  <li><b>Comparable runs:</b> length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used, and <code>--length-edges</code> reuses them: <code>--length-edges 203,242,258</code>, or pass last week's JSON report.</li>
 </ul>
 <pre class="out"><span class="outlabel">output</span><code>gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (&gt; 258 chars) + tools 50% pass (8 cases)
     buckets (share of recorded traffic):

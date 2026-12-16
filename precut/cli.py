@@ -43,6 +43,7 @@ def _add_rehearsal_args(r):
     r.add_argument("--per-bucket", type=int, default=40,
                    help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap")
     r.add_argument("--bucket-floor", type=int, default=5, help="a bucket with fewer cases cannot pass as safe")
+    r.add_argument("--length-edges", help="fixed length cutoffs, '203,242,258' or a previous JSON report, so runs stay comparable")
     r.add_argument("--noise", type=int, default=30, help="re-run today's model on N cases (0 = skip)")
     r.add_argument("--judge", help="'auto' (another model family than those compared) or MODEL@HOST")
     r.add_argument("--threshold", type=float, default=0.85, help="judge score needed to pass (0-1)")
@@ -300,7 +301,11 @@ def _prepare(a, drift=False):
     allc = C.load(a.cases, model=None if a.approved_only else model, approved_only=a.approved_only)
     if not allc:
         sys.exit(f"No cases for {model} in {a.cases}" + (" marked approved." if a.approved_only else "."))
-    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples)
+    try:
+        edges = harness.read_edges(a.length_edges) if getattr(a, "length_edges", None) else None
+    except (ValueError, OSError) as err:
+        sys.exit(str(err))
+    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples, edges=edges)
     nb = len({c.meta["bucket"] for c in cs})
     print(f"Sample: {len(cs)} of {len(allc)} recorded requests, across {nb} bucket(s) "
           "(length quartile x tools x structured output; rare buckets kept whole).")

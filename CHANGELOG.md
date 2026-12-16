@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (2026-12-16)
+- **Comparable runs over time.** Length quartiles are computed from your traffic, so they move as it changes, and a bucket could look better only because its definition shifted. Every report now records the cutoffs it used and where they came from: in the terminal output, the Markdown and HTML reports, and the JSON report (`length_edges`, `length_edges_source`).
+- **`--length-edges`** keeps the cutoffs fixed: give three numbers (`--length-edges 203,242,258`) or a previous JSON report, and the new run uses the same bucket definitions. Thanks again to the r/LLMDevs thread.
+
 ## 0.1.4 (2026-12-16)
 - **Coverage of unjudged traffic.** Every bucket now shows its share of *recorded* traffic (counted before sampling), and each report says how much traffic sits in buckets too small to judge, for example "2% of recorded traffic sits in 1 bucket too small to judge, so 98% was judged". Many tiny buckets can no longer make a report look more thorough than it is. Thanks to the r/LLMDevs thread for the idea.
 - **Pass rate weighted by real traffic.** Sampling by bucket deliberately over-represents rare buckets, so the sample's raw pass rate is not what users would see. Reports now also give the pass rate weighted by each judged bucket's share of recorded traffic. The JSON report adds a `coverage` block per candidate.
