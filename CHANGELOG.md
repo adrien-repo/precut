@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (2026-12-16)
+- **Coverage of unjudged traffic.** Every bucket now shows its share of *recorded* traffic (counted before sampling), and each report says how much traffic sits in buckets too small to judge, for example "2% of recorded traffic sits in 1 bucket too small to judge, so 98% was judged". Many tiny buckets can no longer make a report look more thorough than it is. Thanks to the r/LLMDevs thread for the idea.
+- **Pass rate weighted by real traffic.** Sampling by bucket deliberately over-represents rare buckets, so the sample's raw pass rate is not what users would see. Reports now also give the pass rate weighted by each judged bucket's share of recorded traffic. The JSON report adds a `coverage` block per candidate.
+- **Readable field differences.** "fields differ" notes now name the fields (`missing order_id; new orderId`) instead of full paths, so the worst example per bucket is no longer cut off.
+- **Fix:** `precut site` failed with a SyntaxError on Python 3.9 to 3.11. It now works on every supported version, and has a test.
+
 ## 0.1.3 (2026-12-16)
 - **Windows fix:** saving a rehearsal report (and `precut demo`) crashed on Windows with `UnicodeEncodeError: 'charmap' codec can't encode character '\u2192'`. Windows defaults to the cp1252 text encoding, which cannot store some characters in the report. Every file PreCut reads or writes (reports, recordings, golden sets, configs, the catalog, the site) now uses UTF-8 explicitly, and console output never crashes on a character the terminal cannot show.
 - CI now fails on any file access that relies on the system's default encoding, so this class of Windows-only bug is caught before release.

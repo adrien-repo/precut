@@ -166,14 +166,16 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
   <li><b>Buckets:</b> input length quartile (of your own traffic) × uses tools × structured output, at most 16.</li>
   <li><b>Per bucket:</b> up to <code>--per-bucket 40</code> cases are kept; rare buckets keep all of theirs.</li>
   <li><b>Floor:</b> a bucket with fewer than <code>--bucket-floor 5</code> cases is shown as <i>too few to judge</i> and cannot let a candidate pass as safe.</li>
-  <li><b>Verdict:</b> each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its count, pass rate and worst examples.</li>
+  <li><b>Verdict:</b> each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, count, pass rate and worst examples.</li>
+  <li><b>Coverage:</b> sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate <b>weighted by real traffic</b>, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is.</li>
 </ul>
 <pre class="out"><span class="outlabel">output</span><code>gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (&gt; 258 chars) + tools 50% pass (8 cases)
-    buckets:
-      length Q1 (&lt;= 203 chars)                       34 cases  100% pass
-      length Q1 (&lt;= 203 chars) + tools                3 cases  100% pass  (too few to judge)
-      length Q4 (&gt; 258 chars) + tools                 8 cases   50% pass
-        worst: [format] fields differ (missing ['tool_calls.0.arguments.order_id'], new [...orderId])</code></pre>
+    buckets (share of recorded traffic):
+      length Q1 (&lt;= 203 chars)                      24%    34 cases  100% pass
+      length Q1 (&lt;= 203 chars) + tools               2%     3 cases  100% pass  (too few to judge)
+      length Q4 (&gt; 258 chars) + tools                6%     8 cases   50% pass
+        worst: [format] fields differ: missing order_id; new orderId  case e8c87dac43
+    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged</code></pre>
 <p><i>From <code>precut demo</code>: stand-in models, so the numbers illustrate the method.</i> Answers are compared by type: whole numbers such as order IDs must match exactly (decimals within 0.5%), and tool calls are compared by name and arguments, field by field.</p>
 
 <h2 id="6-switch"><a class="anchor" href="#6-switch" aria-label="Link to this section">#</a>6. Switch gradually (with instant undo)</h2>

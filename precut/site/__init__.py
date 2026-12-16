@@ -158,8 +158,9 @@ KEEP = ("mode", "litellm_provider", "input_cost_per_token", "output_cost_per_tok
 def _steps() -> str:
     out = []
     for i, (title, text, code, output) in enumerate(STEPS, 1):
+        code = H.escape(code.replace("\\n", "\n"))           # outside the f-string: Python < 3.12
         out.append(f'''<div class="step"><div class="step-text"><span class="step-n">{i}</span><h3>{H.escape(title)}</h3><p>{H.escape(text)}</p></div>
-<pre><button class="copy">copy</button><code>{H.escape(code.replace("\\n", "\n"))}</code></pre>
+<pre><button class="copy">copy</button><code>{code}</code></pre>
 <pre class="out"><span class="outlabel">output</span><code>{H.escape(output)}</code></pre></div>''')
     return "\n".join(out)
 

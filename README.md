@@ -243,15 +243,17 @@ A day of recorded traffic is mostly the common path, while migrations tend to br
 - **buckets:** input length quartile (of your own traffic) × uses tools × structured output, so at most 16;
 - **per bucket:** up to `--per-bucket 40` cases are kept; rare buckets keep all of theirs;
 - **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge* and cannot let a candidate pass as safe;
-- **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its case count, pass rate and worst examples.
+- **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, case count, pass rate and worst examples;
+- **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is.
 
 ```output
 gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases)
-    buckets:
-      length Q1 (<= 203 chars)                       34 cases  100% pass
-      length Q1 (<= 203 chars) + tools                3 cases  100% pass  (too few to judge)
-      length Q4 (> 258 chars) + tools                 8 cases   50% pass
-        worst: [format] fields differ (missing ['tool_calls.0.arguments.order_id'], new [...orderId])
+    buckets (share of recorded traffic):
+      length Q1 (<= 203 chars)                      24%    34 cases  100% pass
+      length Q1 (<= 203 chars) + tools               2%     3 cases  100% pass  (too few to judge)
+      length Q4 (> 258 chars) + tools                6%     8 cases   50% pass
+        worst: [format] fields differ: missing order_id; new orderId  case e8c87dac43
+    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged
 ```
 
 *(From `precut demo`: stand-in models, so the numbers illustrate the method.)*

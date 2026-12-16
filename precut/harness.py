@@ -87,10 +87,16 @@ def bucket(c: Case, edges: list[int]) -> str:
 
 
 def assign_buckets(cases: list[Case], edges: list[int] | None = None) -> list[int]:
-    """Writes case.meta['bucket'] on every case; returns the length edges used."""
+    """Writes case.meta['bucket'] on every case, plus how many recorded cases share its bucket
+    (meta['bucket_traffic'] out of meta['traffic_total']), so shares reflect real traffic even
+    after sampling. Returns the length edges used."""
     edges = edges or length_edges(cases)
+    counts = defaultdict(int)
     for c in cases:
         c.meta["bucket"] = bucket(c, edges)
+        counts[c.meta["bucket"]] += 1
+    for c in cases:
+        c.meta["bucket_traffic"], c.meta["traffic_total"] = counts[c.meta["bucket"]], len(cases)
     return edges
 
 
@@ -121,18 +127,43 @@ def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None
 
 
 def bucket_stats(outcomes, floor: int = 5) -> list[dict]:
-    """Per bucket: cases, pass rate, whether there are too few to judge, the worst examples."""
+    """Per bucket: cases rehearsed, share of recorded traffic, pass rate, whether there are too
+    few to judge, the worst examples."""
     from .compare import RANK
     groups = defaultdict(list)
     for o in outcomes:
         groups[o.case.meta.get("bucket") or "all"].append(o)
+    traffic = {k: os_[0].case.meta.get("bucket_traffic", len(os_)) for k, os_ in groups.items()}
+    total = max((o.case.meta.get("traffic_total") or 0 for o in outcomes), default=0) or sum(traffic.values()) or 1
     out = []
     for k, os_ in sorted(groups.items()):
         failing = sorted((o for o in os_ if not o.passed),
                          key=lambda o: (-RANK.get(o.verdict, 0), o.judge_score if o.judge_score is not None else o.similarity))
-        out.append(dict(bucket=k, cases=len(os_), pass_rate=sum(o.passed for o in os_) / len(os_),
-                        thin=len(os_) < floor, worst=failing[:3]))
+        out.append(dict(bucket=k, cases=len(os_), traffic=traffic[k], traffic_share=traffic[k] / total,
+                        pass_rate=sum(o.passed for o in os_) / len(os_), thin=len(os_) < floor, worst=failing[:3]))
     return out
+
+
+def coverage(stats: list[dict]) -> dict:
+    """How much recorded traffic was actually judged, and the pass rate weighted by real traffic.
+
+    Sampling by bucket over-represents rare buckets on purpose, so the sample's raw pass rate is not
+    what users would see; this re-weights each judged bucket by its share of recorded traffic."""
+    judged = [b for b in stats if not b["thin"]]
+    j_share = sum(b["traffic_share"] for b in judged)
+    thin = [b for b in stats if b["thin"]]
+    return dict(judged_share=j_share, unjudged_share=sum(b["traffic_share"] for b in thin), unjudged_buckets=len(thin),
+                weighted_pass=(sum(b["pass_rate"] * b["traffic_share"] for b in judged) / j_share) if j_share else None)
+
+
+def coverage_line(stats: list[dict]) -> str:
+    c = coverage(stats)
+    s = (f"pass rate weighted by real traffic {c['weighted_pass']:.0%}" if c["weighted_pass"] is not None
+         else "no bucket has enough cases to judge")
+    if c["unjudged_buckets"]:
+        s += (f"; {c['unjudged_share']:.0%} of recorded traffic sits in {c['unjudged_buckets']} bucket(s) "
+              f"too small to judge, so {c['judged_share']:.0%} was judged")
+    return s
 
 
 def golden(cases: list[Case], size: int = 300, seed: int = 11) -> list[Case]:

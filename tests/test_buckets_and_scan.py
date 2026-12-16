@@ -122,3 +122,44 @@ def test_no_default_encoding_anywhere(tmp_path):
         assert r.returncode == 0 and "EncodingWarning" not in r.stderr, r.stderr[-800:]
     html = next((tmp_path / "d" / ".precut" / "reports").glob("*.html")).read_text(encoding="utf-8")
     assert "→" in html or "×" in html                                # non-ASCII really written
+
+
+def test_many_tiny_buckets_are_reported_as_unjudged_traffic():
+    """Lots of small buckets can hide a large share of traffic that was never judged."""
+    from precut.harness import coverage
+    cases = [_case(i, "s" * 10) for i in range(60)]
+    for k in range(8):                                           # 8 rare shapes, 4 cases each = 32 of 92
+        for j in range(4):
+            cases.append(_case(1000 + 10 * k + j, "q" * (200 * k + 3000), tools=k % 2 == 0, structured=k % 3 == 0))
+    picked = stratified(cases, per_bucket=40)
+    outs = [_o(c, True) for c in picked]
+    stats = bucket_stats(outs)
+    cov = coverage(stats)
+    assert cov["unjudged_buckets"] >= 2 and cov["unjudged_share"] > 0.05
+    v, why = verdict(_result(outs), _result([_o(c, True) for c in picked[:30]], "noise"))
+    assert v == "review" and "of recorded traffic is in" in why
+
+
+def test_pass_rate_is_weighted_by_real_traffic():
+    """Sampling keeps a rare failing bucket whole; the weighted rate reflects what users would see."""
+    from precut.harness import coverage
+    common = [_case(i, "short " + "x" * (i % 40)) for i in range(1000)]
+    rare = [_case(5000 + i, "long " + "y" * 30000, tools=True) for i in range(10)]
+    picked = stratified(common + rare, per_bucket=20)
+    outs = [_o(c, "tools" not in c.meta["bucket"]) for c in picked]          # the rare bucket fails entirely
+    raw = sum(o.passed for o in outs) / len(outs)
+    cov = coverage(bucket_stats(outs))
+    assert raw < 0.92 and cov["weighted_pass"] > 0.98                    # 1% of traffic, not 11% of the sample
+
+
+def test_field_differences_name_the_fields():
+    note = compare('{"order_id": "1"}', '{"orderId": "1"}')["note"]
+    assert note == "fields differ: missing order_id; new orderId"
+
+
+def test_site_builds(tmp_path):
+    out = subprocess.run([sys.executable, "-m", "precut", "site", str(tmp_path)],
+                         capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
+    assert out.returncode == 0, out.stderr[-600:]
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "<!--STEPS-->" not in page and "precut status" in page and 'id="data-catalog"' in page

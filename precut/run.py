@@ -292,7 +292,7 @@ def verdict(res: Result, noise: Result | None, gate: float = 0.90, floor: int = 
     v, why = _overall(res, noise, gate)
     if v == "risky" or res.target.role == "baseline":
         return v, why
-    from .harness import bucket_stats
+    from .harness import bucket_stats, coverage
     stats = bucket_stats(res.outcomes, floor)
     if len(stats) <= 1 and not any(b["thin"] for b in stats):
         return v, why
@@ -304,7 +304,8 @@ def verdict(res: Result, noise: Result | None, gate: float = 0.90, floor: int = 
     if weak:
         notes.append("weak bucket(s): " + "; ".join(f"{b['bucket']} {b['pass_rate']:.0%} pass ({b['cases']} cases)" for b in weak[:3]))
     if thin:
-        notes.append(f"{len(thin)} bucket(s) with fewer than {floor} cases, too few to judge: "
+        notes.append(f"{coverage(stats)['unjudged_share']:.0%} of recorded traffic is in {len(thin)} bucket(s) "
+                     f"with fewer than {floor} cases, too few to judge: "
                      + "; ".join(f"{b['bucket']} ({b['cases']})" for b in thin[:3]))
     if not notes:
         return v, why

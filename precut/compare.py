@@ -111,9 +111,10 @@ def compare(baseline: str, candidate: str | None) -> dict:
                         note="JSON expected, got " + ("text around JSON" if "{" in (candidate or "") else "no JSON"))
         fb, fc = _flat(jb), _flat(jc)
         if set(fb) != set(fc):
+            leaf = lambda ks: ", ".join(dict.fromkeys(k.rsplit(".", 1)[-1] for k in sorted(ks))) or "-"
             missing, extra = sorted(set(fb) - set(fc))[:3], sorted(set(fc) - set(fb))[:3]
             return dict(verdict="format", similarity=similarity(baseline, candidate), length_ratio=ratio,
-                        note=f"fields differ (missing {missing or '-'}, new {extra or '-'})")
+                        note=f"fields differ: missing {leaf(missing)}; new {leaf(extra)}")
         equal = sum(1 for k in fb if _close_num(fb[k], fc[k]) or str(fb[k]).strip().lower() == str(fc[k]).strip().lower())
         share = equal / max(len(fb), 1)
         v = "same" if share == 1 else "close" if share >= 0.8 else "changed"
