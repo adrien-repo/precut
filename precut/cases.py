@@ -39,12 +39,12 @@ def load(path: str = ".precut/recordings.jsonl", model: str | None = None,
                                 "or pass a JSONL/CSV of prompts and outputs")
     cases = []
     if p.suffix.lower() == ".csv":
-        with p.open(newline="") as f:
+        with p.open(newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 prompt = row.get("prompt") or row.get("input") or ""
                 cases.append(_mk({"messages": [{"role": "user", "content": prompt}]}, row.get("output", "")))
     else:
-        for line in p.read_text().splitlines():
+        for line in p.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             d = json.loads(line)
@@ -73,7 +73,7 @@ def models_in(path: str = ".precut/recordings.jsonl") -> dict[str, int]:
     counts = {}
     p = Path(path)
     if p.exists():
-        for line in p.read_text().splitlines():
+        for line in p.read_text(encoding="utf-8").splitlines():
             try:
                 m = json.loads(line).get("model")
             except ValueError:

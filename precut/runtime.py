@@ -150,7 +150,7 @@ class Client:
         m = self.path.stat().st_mtime if self.path.exists() else None
         if m != self._mtime:
             with self._lock:
-                self._cfg = json.loads(self.path.read_text()) if m else {"routes": {}}
+                self._cfg = json.loads(self.path.read_text(encoding="utf-8")) if m else {"routes": {}}
                 self._mtime = m
                 for name, r in self._cfg.get("routes", {}).items():
                     for w in check_route(name, r):
@@ -166,7 +166,7 @@ class Client:
         p = self._log_path or Path(self.config.get("log", ".precut/live.jsonl"))
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
-            with self._lock, p.open("a") as f:
+            with self._lock, p.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
         except OSError:
             pass
@@ -177,7 +177,7 @@ class Client:
         p = prompts.get(spec) or prompts.get(spec.partition("@")[0])
         if not p:
             return messages
-        text = Path(p).read_text() if isinstance(p, str) and p.endswith((".txt", ".md")) and Path(p).exists() else p
+        text = Path(p).read_text(encoding="utf-8") if isinstance(p, str) and p.endswith((".txt", ".md")) and Path(p).exists() else p
         rest = [m for m in messages if m.get("role") != "system"]
         return [{"role": "system", "content": text}] + rest
 

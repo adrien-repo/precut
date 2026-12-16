@@ -159,7 +159,7 @@ def golden(cases: list[Case], size: int = 300, seed: int = 11) -> list[Case]:
 def write_golden(cases: list[Case], path: str) -> tuple[Path, Path]:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    with p.open("w") as f:
+    with p.open("w", encoding="utf-8") as f:
         for c in cases:
             f.write(json.dumps(dict(id=c.id, category=category(c), request=c.request, output=c.output,
                                     model=c.model, approved=False, note=""), ensure_ascii=False) + "\n")
@@ -172,7 +172,7 @@ def write_golden(cases: list[Case], path: str) -> tuple[Path, Path]:
         last = c.request.get("messages", [{}])[-1].get("content", "")
         lines += [f"## {c.id} ({category(c)})", "", "```", str(last)[:800], "```", "", "Answer today:", "",
                   "```", c.output[:800], "```", ""]
-    review.write_text("\n".join(lines))
+    review.write_text("\n".join(lines), encoding="utf-8")
     return p, review
 
 

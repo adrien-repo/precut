@@ -34,8 +34,8 @@ def test_compare(today, new, verdict):
 
 def test_scan_status_swap(tmp_path):
     app = tmp_path / "support_bot.py"
-    app.write_text('client.chat.completions.create(model="gpt-4.1-mini", messages=m)\nOTHER = "not-a-model"\n')
-    (tmp_path / "cfg.yaml").write_text("model: gpt-4.1-mini\n")
+    app.write_text('client.chat.completions.create(model="gpt-4.1-mini", messages=m)\nOTHER = "not-a-model"\n', encoding="utf-8")
+    (tmp_path / "cfg.yaml").write_text("model: gpt-4.1-mini\n", encoding="utf-8")
     hits = scan(str(tmp_path))
     assert {h.written for h in hits} == {"gpt-4.1-mini"} and len(hits) == 2
     row = status(hits)[0]
@@ -43,12 +43,12 @@ def test_scan_status_swap(tmp_path):
     ch = swap.plan(str(tmp_path), "gpt-4.1-mini", "gpt-6-luna")
     assert "support_bot.py" in "".join(ch) and '+client.chat.completions.create(model="gpt-6-luna"' in swap.diff(ch)
     swap.apply(ch)
-    assert '"gpt-6-luna"' in app.read_text()
+    assert '"gpt-6-luna"' in app.read_text(encoding="utf-8")
 
 
 def test_promptfoo_export(tmp_path):
     from fakes import make_cases
-    f = tmp_path / "r.jsonl"; f.write_text("\n".join(json.dumps(r) for r in make_cases(6)))
+    f = tmp_path / "r.jsonl"; f.write_text("\n".join(json.dumps(r) for r in make_cases(6)), encoding="utf-8")
     cases = load(str(f))
     cfg = promptfoo_config(cases, [resolve("Qwen/Qwen3-235B-A22B-Instruct-2507@nebius")], "t")
     assert "openai:chat:Qwen/Qwen3-235B-A22B-Instruct-2507" in cfg and "apiKeyEnvar: NEBIUS_API_KEY" in cfg
@@ -68,21 +68,21 @@ import openai
 c = openai.OpenAI(base_url={fake.url!r}, api_key="k")
 r = c.chat.completions.create(model="gpt-4.1-mini", messages=[{{"role": "user", "content": {prompt!r}}}], max_tokens=20)
 print(r.choices[0].message.content)
-""")
+""", encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(ROOT), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
-    out = subprocess.run([sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, env=env, timeout=60)
+    out = subprocess.run([sys.executable, str(script)], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     fake.close()
     assert out.returncode == 0, out.stderr
-    rec = [json.loads(l) for l in (tmp_path / ".precut" / "recordings.jsonl").read_text().splitlines()]
+    rec = [json.loads(l) for l in (tmp_path / ".precut" / "recordings.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(rec) == 1 and rec[0]["model"] == "gpt-4.1-mini" and rec[0]["output"] == out.stdout.strip()
     assert rec[0]["request"]["max_tokens"] == 20
-    assert (tmp_path / ".precut" / ".gitignore").read_text() == "*\n"
+    assert (tmp_path / ".precut" / ".gitignore").read_text(encoding="utf-8") == "*\n"
 
 
 def test_cli_status_and_calendar(tmp_path):
-    (tmp_path / "support_bot.py").write_text('MODEL = "gpt-4.1-mini"\n')
+    (tmp_path / "support_bot.py").write_text('MODEL = "gpt-4.1-mini"\n', encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(ROOT))
-    r = subprocess.run([sys.executable, "-m", "precut", "status", str(tmp_path)], capture_output=True, text=True, env=env)
+    r = subprocess.run([sys.executable, "-m", "precut", "status", str(tmp_path)], capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode == 0 and "gpt-6-luna" in r.stdout and "precut run -m gpt-4.1-mini -c successor" in r.stdout
-    r = subprocess.run([sys.executable, "-m", "precut", "calendar", "--days", "30", "--hosts", "openai"], capture_output=True, text=True, env=env)
+    r = subprocess.run([sys.executable, "-m", "precut", "calendar", "--days", "30", "--hosts", "openai"], capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode == 0 and "gpt-4.1-mini" in r.stdout

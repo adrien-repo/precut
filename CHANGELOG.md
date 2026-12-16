@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3 (2026-12-16)
+- **Windows fix:** saving a rehearsal report (and `precut demo`) crashed on Windows with `UnicodeEncodeError: 'charmap' codec can't encode character '\u2192'`. Windows defaults to the cp1252 text encoding, which cannot store some characters in the report. Every file PreCut reads or writes (reports, recordings, golden sets, configs, the catalog, the site) now uses UTF-8 explicitly, and console output never crashes on a character the terminal cannot show.
+- CI now fails on any file access that relies on the system's default encoding, so this class of Windows-only bug is caught before release.
+
 ## 0.1.2 (2026-12-16)
 
 Thanks to everyone who tried 0.1.1 and sent feedback. Most of this release comes from it.
@@ -26,7 +30,7 @@ Thanks to everyone who tried 0.1.1 and sent feedback. Most of this release comes
 ### Website and docs
 - Hero tabs wrap onto two lines on phones instead of scrolling sideways; copy buttons are larger on small screens.
 - Docs: no-key demo, any-key scanning, "not in catalog", sampling by bucket, tool-call and whole-number comparison.
-- CI runs every Python version even when one fails (`fail-fast: false`).
+- CI tests Python 3.10, 3.12 and 3.13 (GitHub's runners no longer offer 3.9; PreCut still supports it), with updated GitHub actions, and runs every version even when one fails (`fail-fast: false`).
 
 ## 0.1.1 (2026-12-15)
 - `precut status` no longer walks dependency, environment or hidden folders (`node_modules`, Anaconda, venvs, `AppData`), skips lock files, and stops with a clear message on folders with more than 20,000 code files, such as a home folder. Catalog lookups are indexed.

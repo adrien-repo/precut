@@ -177,11 +177,11 @@ def run(folder: str = "precut_demo", volume: float = 2000, quiet: bool = False) 
     say = (lambda *a: None) if quiet else print
     d = Path(folder) / ".precut"
     d.mkdir(parents=True, exist_ok=True)
-    (d / ".gitignore").write_text("*\n")
+    (d / ".gitignore").write_text("*\n", encoding="utf-8")
     raw = _cases()
     truth = {c["request"]["messages"][-1]["content"]: c["answer"] for c in raw}
     rec = d / "recordings.jsonl"
-    with rec.open("w") as f:
+    with rec.open("w", encoding="utf-8") as f:
         for c in raw:
             a = c["answer"]
             output = tool_text([{"name": a["tool"], "arguments": {"order_id": a["order_id"]}}]) if isinstance(a, dict) else a

@@ -44,7 +44,7 @@ def _host(client, default):
 
 def _full():
     if _count[0] is None:
-        _count[0] = sum(1 for _ in FILE.open()) if FILE.exists() else 0
+        _count[0] = sum(1 for _ in FILE.open(encoding="utf-8")) if FILE.exists() else 0
     return _count[0] >= MAX
 
 
@@ -56,8 +56,8 @@ def _save(rec: dict):
             DIR.mkdir(parents=True, exist_ok=True)
             gi = DIR / ".gitignore"
             if not gi.exists():
-                gi.write_text("*\n")          # never commit recordings by accident
-            with FILE.open("a") as f:
+                gi.write_text("*\n", encoding="utf-8")          # never commit recordings by accident
+            with FILE.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             _count[0] += 1
     except Exception:

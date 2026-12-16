@@ -95,7 +95,7 @@ def scan_all(root: str = ".", max_bytes: int = 2_000_000) -> tuple[list[Hit], li
         try:
             if p.stat().st_size > max_bytes:
                 continue
-            lines = p.read_text(errors="ignore").splitlines()
+            lines = p.read_text(errors="ignore", encoding="utf-8").splitlines()
         except OSError:
             continue
         for n, line in enumerate(lines, 1):

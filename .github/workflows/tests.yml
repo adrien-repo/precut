@@ -14,4 +14,4 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e . pytest openai anthropic
       - run: precut update
-      - run: pytest -q
+      - run: python -X warn_default_encoding -m pytest -q -W error::EncodingWarning   # catches Windows-only encoding bugs

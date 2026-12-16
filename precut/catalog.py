@@ -90,7 +90,7 @@ def load(refresh: bool = False) -> dict[str, Model]:
     if not path:
         raise RuntimeError("No model catalog: could not download it and no cached copy. "
                            "Set PRECUT_PRICES to a local copy of model_prices_and_context_window.json.")
-    raw = json.loads(path.read_text())
+    raw = json.loads(path.read_text(encoding="utf-8"))
     out = {}
     for mid, v in raw.items():
         if not isinstance(v, dict) or v.get("mode") != "chat":

@@ -15,11 +15,11 @@ RAMP = [(1, 2, 0.05), (5, 6, 0.03), (20, 24, 0.02), (50, 48, 0.02), (100, 0, Non
 # ---- config file helpers -----------------------------------------------------------------
 
 def load_cfg(path="precut.json") -> dict:
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def save_cfg(cfg: dict, path="precut.json"):
-    Path(path).write_text(json.dumps(cfg, indent=2) + "\n")
+    Path(path).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
 
 
 def _route(cfg, name):
@@ -36,7 +36,7 @@ def read_log(path=".precut/live.jsonl", since: float = 0, route: str | None = No
     if not p.exists():
         return []
     out = []
-    for line in p.read_text().splitlines():
+    for line in p.read_text(encoding="utf-8").splitlines():
         try:
             d = json.loads(line)
         except ValueError:

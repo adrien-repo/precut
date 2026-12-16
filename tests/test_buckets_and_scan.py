@@ -17,7 +17,7 @@ def test_any_key_and_not_in_catalog(tmp_path):
     (tmp_path / "config.yaml").write_text(
         "llm: gpt-4.1-mini\n"
         "bedrock:\n  primary: anthropic.claude-3-7-sonnet-20250219-v1:0\n"
-        "legacy: claude-2.1\nold: text-davinci-003\nversion: 1.2.3\n")
+        "legacy: claude-2.1\nold: text-davinci-003\nversion: 1.2.3\n", encoding="utf-8")
     hits, unknown = scan_all(str(tmp_path))
     found = {r["model"] for r in status(hits)}
     assert "gpt-4.1-mini" in found                                   # key without "model" in its name
@@ -28,15 +28,15 @@ def test_any_key_and_not_in_catalog(tmp_path):
 
 
 def test_status_lists_unknown_models(tmp_path):
-    (tmp_path / "app.env").write_text("FALLBACK=claude-2.1\n")
+    (tmp_path / "app.env").write_text("FALLBACK=claude-2.1\n", encoding="utf-8")
     out = subprocess.run([sys.executable, "-m", "precut", "status", str(tmp_path)],
-                         capture_output=True, text=True, cwd=ROOT).stdout
+                         capture_output=True, text=True, encoding="utf-8", cwd=ROOT).stdout
     assert "Not in catalog, may already be retired" in out and "claude-2.1" in out
 
 
 def test_calendar_search_shows_retired_and_unknown():
     run = lambda *a: subprocess.run([sys.executable, "-m", "precut", "calendar", *a],
-                                    capture_output=True, text=True, cwd=ROOT).stdout
+                                    capture_output=True, text=True, encoding="utf-8", cwd=ROOT).stdout
     assert "RETIRED" in run("--search", "claude-3-7-sonnet", "--days", "30")
     assert "not in the catalog" in run("--search", "claude-2.1")
 
@@ -111,3 +111,14 @@ def test_demo_runs_offline_and_catches_the_tail(tmp_path):
     assert strict[0] == "risky" and "tools" in strict[1]             # prompt fixes the common path, not the tool tail
     assert alt[0] == "review" and "structured" in alt[1]             # changed values hide in the long structured bucket
     assert list((tmp_path / "demo" / ".precut" / "reports").glob("*.html"))
+
+
+def test_no_default_encoding_anywhere(tmp_path):
+    """Windows defaults to cp1252: every file PreCut reads or writes must say utf-8 (0.1.2 crashed on '→')."""
+    env = {**__import__("os").environ, "PYTHONWARNDEFAULTENCODING": "1"}
+    for args in (["demo", "--dir", str(tmp_path / "d")], ["status", str(tmp_path)]):
+        r = subprocess.run([sys.executable, "-W", "error::EncodingWarning", "-m", "precut", *args],
+                           capture_output=True, text=True, encoding="utf-8", cwd=ROOT, env=env)
+        assert r.returncode == 0 and "EncodingWarning" not in r.stderr, r.stderr[-800:]
+    html = next((tmp_path / "d" / ".precut" / "reports").glob("*.html")).read_text(encoding="utf-8")
+    assert "→" in html or "×" in html                                # non-ASCII really written

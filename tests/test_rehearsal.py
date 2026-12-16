@@ -13,7 +13,7 @@ from fakes import Fake, make_cases
 def world(tmp_path, monkeypatch):
     recs = make_cases()
     f = tmp_path / "recordings.jsonl"
-    f.write_text("\n".join(json.dumps(r) for r in recs))
+    f.write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
     fake = Fake(recs)
     for key in ("openai", "nebius"):
         h = hosts.HOSTS[key]
@@ -46,5 +46,5 @@ def test_full_rehearsal(world):
     assert "gpt-6-luna" in md and "wrapped in text" in md and "<table>" in page
     out = Path(os.environ.get("PRECUT_SAMPLE_OUT", "/tmp/precut-sample"))
     out.mkdir(exist_ok=True)
-    (out / "rows.json").write_text(json.dumps(rows(r), default=str, indent=1))
-    (out / "report.md").write_text(md); (out / "report.html").write_text(page)
+    (out / "rows.json").write_text(json.dumps(rows(r), default=str, indent=1), encoding="utf-8")
+    (out / "report.md").write_text(md, encoding="utf-8"); (out / "report.html").write_text(page, encoding="utf-8")

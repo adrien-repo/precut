@@ -132,6 +132,11 @@ def main(argv=None):
     sub.add_parser("update", help="refresh the model catalog")
 
     a = p.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):   # never crash on a console that cannot show a character
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     return globals()["cmd_" + a.cmd](a) or 0
 
 
@@ -187,7 +192,7 @@ def cmd_status(a):
         if len(files) > 1:
             advice.append(f"{x['model']} is hard-coded in {len(files)} files: keep model IDs in one place (precut.json, `precut init`).")
     if Path(a.config).exists():
-        for name, r in json.loads(Path(a.config).read_text()).get("routes", {}).items():
+        for name, r in json.loads(Path(a.config).read_text(encoding="utf-8")).get("routes", {}).items():
             advice += [w for w in check_route(name, r) if "retires" not in w]
     elif rows:
         advice.append("No precut.json: no central routing table, fallback or rollback switch yet (`precut init`).")
@@ -202,7 +207,7 @@ def cmd_status(a):
     if a.ics:
         ev = [(x["retires"], f"RETIREMENT: {x['model']}", f"Official successor: {x['successor'] or 'none listed'}")
               for x in rows if x["retires"]]
-        Path(a.ics).write_text(ops.ics(ev))
+        Path(a.ics).write_text(ops.ics(ev), encoding="utf-8")
         print(f"\nWrote {len(ev)} reminder(s) to {a.ics} (alerts 3 days before).")
     if a.fail_within is not None:
         bad = [x for x in rows if x["days_left"] is not None and x["days_left"] <= a.fail_within]
@@ -240,11 +245,11 @@ def cmd_plan(a):
     m = catalog.find(a.model.partition("@")[0], a.model.partition("@")[2] or None)
     date = catalog.retirement(m)[0] if m else None
     md, events = ops.plan(a.model, date)
-    Path(a.out).write_text(md)
+    Path(a.out).write_text(md, encoding="utf-8")
     print(md)
     print(f"\nWrote {a.out}")
     if a.ics:
-        Path(a.ics).write_text(ops.ics(events))
+        Path(a.ics).write_text(ops.ics(events), encoding="utf-8")
         print(f"Wrote {len(events)} calendar event(s) to {a.ics}")
 
 
@@ -262,7 +267,7 @@ def cmd_init(a):
     wf = Path(".github/workflows/precut.yml")
     wf.parent.mkdir(parents=True, exist_ok=True)
     if not wf.exists() or a.force:
-        wf.write_text(ops.WORKFLOW)
+        wf.write_text(ops.WORKFLOW, encoding="utf-8")
     print(f"Wrote precut.json ({len(data['routes'])} route(s)) and {wf}.")
     print("Next: add a fallback from another provider to each route, then in your code:\n"
           "  from precut.runtime import Client\n  llm = Client()\n  reply = llm.chat(messages, user_id=user.id, route=...)")
@@ -312,7 +317,7 @@ def _prepare(a, drift=False):
                 print(f"skipping {sp}: {err}")
         if a.prompt:
             from pathlib import Path
-            text = Path(a.prompt).read_text()
+            text = Path(a.prompt).read_text(encoding="utf-8")
             targets += [Target(t.model, t.label + " + new prompt", t.role, text) for t in list(targets)]
             if base:
                 targets.append(Target(base, f"{base.api_id} (today's model) + new prompt", "candidate", text))
@@ -368,7 +373,7 @@ def cmd_drift(a):
 def cmd_export(a):
     from .export import promptfoo_config
     model, base, cs, targets, checks, judge = _prepare(a)
-    open(a.out, "w").write(promptfoo_config(cs, targets, f"rehearsal of {model}"))
+    open(a.out, "w", encoding="utf-8").write(promptfoo_config(cs, targets, f"rehearsal of {model}"))
     print(f"Wrote {a.out}: {len(cs)} real requests x {len(targets)} candidates. Run: npx promptfoo@latest eval -c {a.out}")
 
 

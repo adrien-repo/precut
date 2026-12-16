@@ -167,20 +167,20 @@ def _steps() -> str:
 def build(outdir: str) -> Path:
     from ..catalog import _fetch
     here = Path(__file__).parent
-    page = (here / "index.html").read_text()
+    page = (here / "index.html").read_text(encoding="utf-8")
     page = page.replace("<!--STEPS-->", _steps())
     docs, readme = here / "docs.html", here / "README.md"
     if docs.exists():                       # hand-edited Docs tab, as published in docs/index.html
-        page = page.replace("<!--DOCS-->", docs.read_text())
+        page = page.replace("<!--DOCS-->", docs.read_text(encoding="utf-8"))
     elif readme.exists():
-        page = page.replace("<!--DOCS-->", docs_page(readme.read_text()))
+        page = page.replace("<!--DOCS-->", docs_page(readme.read_text(encoding="utf-8")))
     report = here / "sample_report.md"
     if report.exists():
-        page = page.replace("<!--REPORT-->", '<div class="markdown-body">' + md_to_html(report.read_text())[0] + "</div>")
+        page = page.replace("<!--REPORT-->", '<div class="markdown-body">' + md_to_html(report.read_text(encoding="utf-8"))[0] + "</div>")
     path = _fetch(False)
     if not path:
         raise RuntimeError("no catalog to snapshot (run `precut update` first)")
-    raw = json.loads(Path(path).read_text())
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
     models = {k: {f: v[f] for f in KEEP if f in v} for k, v in raw.items()
               if isinstance(v, dict) and v.get("mode") == "chat" and v.get("input_cost_per_token") is not None}
     data = {"snapshot": time.strftime("%Y-%m-%d"), "models": models}
@@ -188,5 +188,5 @@ def build(outdir: str) -> Path:
                         + json.dumps(data, separators=(",", ":")).replace("</", "<\\/") + "</script>")
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(page)
+    (out / "index.html").write_text(page, encoding="utf-8")
     return out / "index.html"

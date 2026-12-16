@@ -11,4 +11,4 @@ from .scan import scan, status
 
 __all__ = ["find", "load", "successor_of", "upcoming", "Case", "load_cases", "compare",
            "rehearse", "resolve", "verdict", "scan", "status"]
-__version__ = "0.1.2"
+__version__ = "0.1.3"

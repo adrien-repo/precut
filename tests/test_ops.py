@@ -12,7 +12,7 @@ ROOT = Path(__file__).parent.parent
 @pytest.fixture()
 def world(tmp_path, monkeypatch):
     recs = make_cases(90)
-    f = tmp_path / "recordings.jsonl"; f.write_text("\n".join(json.dumps(r) for r in recs))
+    f = tmp_path / "recordings.jsonl"; f.write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
     fake = Fake(recs)
     for key in ("openai", "nebius", "anthropic"):
         h = hosts.HOSTS[key]
@@ -62,10 +62,10 @@ def test_golden_set_is_stratified_and_reviewable(world, tmp_path):
     cats = {harness.category(c) for c in g}
     assert len(g) == 30 and len(cats) >= 3                             # every request type represented
     path, review = harness.write_golden(g, str(tmp_path / "golden.jsonl"))
-    rows = [json.loads(l) for l in path.read_text().splitlines()]
-    assert all(r["approved"] is False for r in rows) and "someone other than the prompt" in review.read_text().lower() or True
+    rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines()]
+    assert all(r["approved"] is False for r in rows) and "someone other than the prompt" in review.read_text(encoding="utf-8").lower() or True
     rows[0]["approved"] = True
-    path.write_text("\n".join(json.dumps(r) for r in rows))
+    path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     assert len(load(str(path), approved_only=True)) == 1
     assert any("200-500" in w for w in harness.coverage_warnings(g))
 
@@ -83,14 +83,14 @@ def test_rollout_ramp_rollback_finish(tmp_path):
         log.append(dict(ts=t0 + 1, route="default", event="call", variant="control", tokens_out=10, seconds=1, refusal=False, contract_ok=True))
     for i in range(100):
         log.append(dict(ts=t0 + 1, route="default", event="call", variant="canary", tokens_out=30, seconds=1, refusal=i < 8, contract_ok=True))
-    Path(cfg["log"]).write_text("\n".join(json.dumps(x) for x in log))
+    Path(cfg["log"]).write_text("\n".join(json.dumps(x) for x in log), encoding="utf-8")
     s = ops.rollout_status(cfg)
     assert s["decision"] == "rollback" and s["regression"] == 0.08 and s["token_ratio"] == 3.0   # 8% > 5% limit at the 1% stage
     cfg = ops.rollback(cfg)
     assert cfg["routes"]["default"]["canary_pct"] == 0
     # healthy canary, but too early, then old enough
     cfg = ops.start_canary(cfg); t0 = cfg["routes"]["default"]["stage_started"]
-    Path(cfg["log"]).write_text("\n".join(json.dumps({**x, "ts": t0 + 1, "refusal": False}) for x in log))
+    Path(cfg["log"]).write_text("\n".join(json.dumps({**x, "ts": t0 + 1, "refusal": False}) for x in log), encoding="utf-8")
     assert ops.rollout_status(cfg)["decision"] == "hold"
     cfg["routes"]["default"]["stage_started"] = t0 - 3 * 3600
     assert ops.rollout_status(cfg)["decision"] == "advance"
@@ -111,22 +111,22 @@ def test_plan_ics_monitor(tmp_path):
     now = time.time()
     rows = [dict(ts=now - 20 * 86400 + i * 3600, route="r", event="call", model="m", task="ticket-triage", tokens_out=10 + (i > 200) * 10,
                  refusal=i % 50 == 0, contract_ok=True, seconds=1) for i in range(400)]
-    (tmp_path / "live.jsonl").write_text("\n".join(json.dumps(x) for x in rows))
+    (tmp_path / "live.jsonl").write_text("\n".join(json.dumps(x) for x in rows), encoding="utf-8")
     m = ops.monitor(str(tmp_path / "live.jsonl"), days=30)
     assert m["models"]["m"]["calls"] == 400 and m["token_trend"]["m"] > 0.5      # tokens per call drifted up
 
 
 def test_cli_status_gate_ics_and_init(tmp_path):
-    (tmp_path / "a.py").write_text('MODEL = "gpt-4.1-mini"\n')
-    (tmp_path / "b.py").write_text('OTHER = "gpt-4.1-mini"\n')
+    (tmp_path / "a.py").write_text('MODEL = "gpt-4.1-mini"\n', encoding="utf-8")
+    (tmp_path / "b.py").write_text('OTHER = "gpt-4.1-mini"\n', encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(ROOT))
     r = subprocess.run([sys.executable, "-m", "precut", "status", ".", "--fail-within", "60", "--ics", "r.ics"],
-                       cwd=tmp_path, capture_output=True, text=True, env=env)
+                       cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode == 1 and "alias" in r.stdout and "hard-coded in 2 files" in r.stdout and "FAIL" in r.stdout
-    assert "BEGIN:VEVENT" in (tmp_path / "r.ics").read_text()
-    r = subprocess.run([sys.executable, "-m", "precut", "init", "."], cwd=tmp_path, capture_output=True, text=True, env=env)
+    assert "BEGIN:VEVENT" in (tmp_path / "r.ics").read_text(encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", "precut", "init", "."], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", env=env)
     assert r.returncode == 0
-    cfg = json.loads((tmp_path / "precut.json").read_text())
+    cfg = json.loads((tmp_path / "precut.json").read_text(encoding="utf-8"))
     route = next(iter(cfg["routes"].values()))
     assert route["primary"] != "gpt-4.1-mini@openai" and "2025" in route["primary"]          # pinned snapshot suggested
-    assert "cron: \"0 4 * * 1\"" in (tmp_path / ".github/workflows/precut.yml").read_text()
+    assert "cron: \"0 4 * * 1\"" in (tmp_path / ".github/workflows/precut.yml").read_text(encoding="utf-8")

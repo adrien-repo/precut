@@ -14,7 +14,7 @@ def plan(root: str, old: str, new: str) -> dict[str, tuple[str, str]]:
     pat = re.compile(r"""(["'`])""" + re.escape(old) + r"""\1""")
     out = {}
     for f in sorted(files):
-        before = Path(f).read_text()
+        before = Path(f).read_text(encoding="utf-8")
         after = pat.sub(lambda m: m.group(1) + new + m.group(1), before)
         if after != before:
             out[f] = (before, after)
@@ -28,5 +28,5 @@ def diff(changes: dict) -> str:
 
 def apply(changes: dict) -> list[str]:
     for f, (_, after) in changes.items():
-        Path(f).write_text(after)
+        Path(f).write_text(after, encoding="utf-8")
     return list(changes)

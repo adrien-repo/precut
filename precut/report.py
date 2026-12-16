@@ -197,10 +197,10 @@ def save(r: dict, out_dir: str = ".precut/reports") -> dict:
     p.mkdir(parents=True, exist_ok=True)
     stamp = r["ran_at"].replace(" ", "_").replace(":", "")
     files = {"md": p / f"rehearsal-{stamp}.md", "html": p / f"rehearsal-{stamp}.html", "json": p / f"rehearsal-{stamp}.json"}
-    files["md"].write_text(markdown(r))
-    files["html"].write_text(html_report(r))
+    files["md"].write_text(markdown(r), encoding="utf-8")
+    files["html"].write_text(html_report(r), encoding="utf-8")
     from .harness import bucket_stats
     buckets = {res.target.label: [{k: v for k, v in b.items() if k != "worst"} | {"worst_cases": [o.case.id for o in b["worst"]]}
                                   for b in bucket_stats(res.outcomes, r.get("floor", 5))] for res in r["candidates"]}
-    files["json"].write_text(json.dumps({"models": rows(r), "buckets": buckets}, indent=2, default=str))
+    files["json"].write_text(json.dumps({"models": rows(r), "buckets": buckets}, indent=2, default=str), encoding="utf-8")
     return files

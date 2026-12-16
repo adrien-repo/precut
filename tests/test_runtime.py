@@ -22,7 +22,7 @@ def env(tmp_path, monkeypatch):
                     candidate="gpt-6-luna@openai", mode="off", canary_pct=0, experiment_id="mig-1",
                     expect={"type": "number"})
         base.update(route)
-        cfg.write_text(json.dumps({"routes": {"default": base}, "log": str(tmp_path / "live.jsonl")}))
+        cfg.write_text(json.dumps({"routes": {"default": base}, "log": str(tmp_path / "live.jsonl")}), encoding="utf-8")
         time.sleep(0.01)
     yield fake, cfg, write, tmp_path
     fake.close()
@@ -33,7 +33,7 @@ def msgs(i=0):
 
 
 def logs(tmp):
-    return [json.loads(l) for l in (tmp / "live.jsonl").read_text().splitlines()]
+    return [json.loads(l) for l in (tmp / "live.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
 def test_canary_split_is_stable_and_rollback_is_a_config_edit(env):
