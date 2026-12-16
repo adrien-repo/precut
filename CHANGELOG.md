@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9 (2026-12-16)
+- **Reused cutoffs are verified.** Each JSON report now stores a short fingerprint of its length cutoffs, their origin and its date (`length_edges_fingerprint`). When a report is reused with `--length-edges`, PreCut recomputes it: if a cutoff was edited by hand after the report was saved, it warns and records the cutoffs as "EDITED after it was saved, origin unknown" instead of repeating the old sample size. Reports saved before 0.1.9 are reused as "not verified". The fingerprint catches hand edits, it is not a security seal. Thanks to the r/LLMDevs thread.
+- **One-command releases.** Pushing a version tag (`git tag v0.1.9` then `git push origin v0.1.9`) now publishes everything: the workflow checks the tag matches `pyproject.toml`, uploads to PyPI, then creates the GitHub release with that version's changelog section as notes.
+
 ## 0.1.8 (2026-12-16)
 - **Get started ends with `precut help`**: the demo page's first tab now shows the command and its exact console output, generated from the same list.
 

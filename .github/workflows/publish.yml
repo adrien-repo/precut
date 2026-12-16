@@ -1,17 +1,33 @@
 name: publish
+# Push a version tag (git tag v0.1.9 && git push origin v0.1.9) to publish:
+# checks the tag matches pyproject.toml, uploads to PyPI, then creates the GitHub release
+# with that version's section of CHANGELOG.md as its notes.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 jobs:
   pypi:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
-      id-token: write
+      id-token: write      # PyPI trusted publishing
+      contents: write      # create the GitHub release
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Check the tag matches the package version
+        run: |
+          v=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $v in pyproject.toml"; exit 1
+          fi
       - run: pip install build && python -m build
       - uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Release notes from CHANGELOG.md
+        run: python .github/release_notes.py "$GITHUB_REF_NAME" > notes.md
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md

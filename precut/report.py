@@ -220,9 +220,11 @@ def save(r: dict, out_dir: str = ".precut/reports") -> dict:
     stats = {res.target.label: bucket_stats(res.outcomes, r.get("floor", 5)) for res in r["candidates"]}
     buckets = {k: [{f: v for f, v in b.items() if f != "worst"} | {"worst_cases": [o.case.id for o in b["worst"]]} for b in bs]
                for k, bs in stats.items()}
-    from .harness import edges_of
+    from .harness import edges_fingerprint, edges_of
     edges, source = edges_of([o for res in r["candidates"] for o in res.outcomes])
+    fp = edges_fingerprint(edges, source, r["ran_at"]) if edges else None
     files["json"].write_text(json.dumps({"ran_at": r["ran_at"], "models": rows(r), "length_edges": edges, "length_edges_source": source,
+                                         "length_edges_fingerprint": fp,
                                          "buckets": buckets, "coverage": {k: coverage(bs) for k, bs in stats.items()}},
                                         indent=2, default=str), encoding="utf-8")
     return files

@@ -108,6 +108,14 @@ def read_edges(spec: str) -> list[int]:
     return read_edges_with_source(spec)[0]
 
 
+def edges_fingerprint(edges, source, ran_at) -> str:
+    """Short hash of the cutoffs, their origin and the report date. Not a security seal (anyone can
+    recompute it): it catches a report whose cutoffs were edited by hand after it was saved."""
+    import hashlib
+    blob = json.dumps({"edges": [int(x) for x in edges], "source": source, "ran_at": ran_at}, sort_keys=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+
+
 def read_edges_with_source(spec: str) -> tuple[list[int], str]:
     """The cutoffs plus where they came from. A report carries its provenance (how many requests,
     when), so it travels with the numbers into the new report; typed numbers say so."""
@@ -119,6 +127,16 @@ def read_edges_with_source(spec: str) -> tuple[list[int], str]:
             raise ValueError(f"{spec} has no length_edges (reports from precut 0.1.5 or later have them)")
         origin = data.get("length_edges_source") or "origin not recorded"
         when = f", {data['ran_at']}" if data.get("ran_at") else ""
+        stored = data.get("length_edges_fingerprint")
+        if stored is None:
+            return [int(x) for x in edges], (f"reused from {Path(spec).name}: {origin}{when} "
+                                             "(no fingerprint: saved before 0.1.9, not verified)")
+        if stored != edges_fingerprint(edges, data.get("length_edges_source"), data.get("ran_at")):
+            import sys
+            print(f"Warning: the cutoffs in {Path(spec).name} do not match its fingerprint: they were edited "
+                  "after the report was saved, so their recorded origin no longer applies.", file=sys.stderr)
+            return [int(x) for x in edges], (f"reused from {Path(spec).name}, EDITED after it was saved "
+                                             "(fingerprint mismatch), origin unknown")
         return [int(x) for x in edges], f"reused from {Path(spec).name}: {origin}{when}"
     edges = [int(x.replace("_", "")) for x in spec.split(",")]
     if len(edges) != 3 or edges != sorted(edges):

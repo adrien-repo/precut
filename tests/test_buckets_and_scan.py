@@ -187,6 +187,17 @@ def test_length_cutoffs_are_saved_and_reusable(tmp_path):
     _, src = read_edges_with_source(str(rep))                              # provenance travels with the numbers
     assert rep.name in src and "computed from" in src and data["ran_at"] in src
     assert "typed by hand" in read_edges_with_source("100,1000,5000")[1]
+    assert "EDITED" not in src and data["length_edges_fingerprint"]
+    # hand-edit one cutoff in a copy: the origin must not be claimed any more
+    edited = dict(data, length_edges=[edges[0], edges[1] + 1, edges[2]])
+    bad = tmp_path / "edited.json"
+    bad.write_text(_json.dumps(edited), encoding="utf-8")
+    e2, src2 = read_edges_with_source(str(bad))
+    assert e2[1] == edges[1] + 1 and "EDITED" in src2 and "computed from" not in src2
+    old = {k: v for k, v in data.items() if k != "length_edges_fingerprint"}   # a report saved before 0.1.9
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(_json.dumps(old), encoding="utf-8")
+    assert "not verified" in read_edges_with_source(str(legacy))[1]
     # fixed cutoffs: new traffic with a different length mix keeps the same bucket definitions
     shifted = [_case(i, "z" * (50 + 40 * i)) for i in range(40)]
     picked = stratified(shifted, edges=edges, source=src)
