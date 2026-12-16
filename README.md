@@ -245,7 +245,7 @@ A day of recorded traffic is mostly the common path, while migrations tend to br
 - **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge* and cannot let a candidate pass as safe;
 - **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, case count, pass rate and worst examples;
 - **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is;
-- **comparable runs:** length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used, and `--length-edges` reuses them: `--length-edges 203,242,258`, or pass last week's JSON report.
+- **comparable runs:** length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used and where they came from. `--length-edges last-week.json` reuses them, and the new report says where they came from ("reused from rehearsal-….json: computed from 1,390 recorded requests, 2026-12-09"). Three typed numbers also work (`--length-edges 203,242,258`), but are marked as of unknown origin.
 
 ```output
 gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases)
@@ -371,6 +371,36 @@ How PreCut maps to industry migration guides. **yes**: automated · **partly**: 
 | Invisible downstream effects | partly | `--check file.py:fn` runs your custom validation code on every answer |
 | Keep old endpoint as fallback for 2 weeks | yes | `rollout finish` automatically keeps the retiring model as fallback #1 |
 | Downstream business metrics (revenue, churn) | no | Not visible to PreCut; watch those in your own analytics |
+
+## All commands
+
+Run `precut help` for this list in your terminal, and `precut help COMMAND` for the options of one command.
+
+| command | what it does |
+|---|---|
+| **Try it** | |
+| `precut demo` | record and rehearse on stand-in models: no API key, no cost |
+| **Know what retires** | |
+| `precut status [PATH] [--fail-within 60] [--ics FILE]` | models in your code: retirements, successors, unknown names, pinning |
+| `precut calendar [--days 90] [--search NAME] [--hosts openai anthropic]` | upcoming retirements; a name search also shows models already retired |
+| `precut plan MODEL [--ics FILE]` | a dated migration plan working back from the shut-off date |
+| **Record and prepare** | |
+| `precut init [PATH]` | create precut.json (one routing table) and a weekly CI check |
+| `precut golden [--size 300]` | turn recordings into a balanced test set for someone to review |
+| **Rehearse** | |
+| `precut run -m MODEL -c successor -c MODEL@HOST [--judge auto] [--prompt FILE]` | replay real requests on candidates: verdicts by bucket, cost per month |
+| `precut drift -m MODEL --cases golden.jsonl [--gate 0.90]` | today's model against its own reference answers (CI) |
+| `precut export -m MODEL -c successor --out promptfooconfig.yaml` | write a promptfoo config from your recorded requests |
+| **Switch** | |
+| `precut rollout ACTION [--route NAME]` | ACTION: shadow, start, status, advance, rollback or finish |
+| `precut swap OLD NEW[@host] [PATH] [--write]` | change a model name across code that names it directly |
+| `precut monitor [--days 30]` | after the switch: refusals, contract failures, tokens, latency |
+| **Maintenance** | |
+| `precut update` | refresh the model catalog (otherwise refreshed once a day) |
+| `precut site OUTDIR` | build the single-file demo page |
+| `precut help [COMMAND]` | this list, or the options of one command |
+
+Recording is one line in your app, not a command: `import precut.record`.
 
 ## Python API
 

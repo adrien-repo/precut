@@ -1,10 +1,10 @@
-# Rehearsal report (2026-12-16 12:04)
+# Rehearsal report (2026-12-16 12:27)
 
 Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (29 days)
 
 Real requests replayed: **139** · traffic about 2,000 calls/day
 
-Length cutoffs 203 / 242 / 258 chars (computed from 139 recorded requests); reuse them with --length-edges 203,242,258 to compare runs
+Length cutoffs 203 / 242 / 258 chars (computed from 139 recorded requests); to compare a later run, pass this report's .json to --length-edges
 
 
 | model | verdict | pass rate | same or close | format breaks | refusals | errors | newly failing | input tokens vs today | output tokens | cost per call | vs today | per month |

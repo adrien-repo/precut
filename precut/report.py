@@ -222,7 +222,7 @@ def save(r: dict, out_dir: str = ".precut/reports") -> dict:
                for k, bs in stats.items()}
     from .harness import edges_of
     edges, source = edges_of([o for res in r["candidates"] for o in res.outcomes])
-    files["json"].write_text(json.dumps({"models": rows(r), "length_edges": edges, "length_edges_source": source,
+    files["json"].write_text(json.dumps({"ran_at": r["ran_at"], "models": rows(r), "length_edges": edges, "length_edges_source": source,
                                          "buckets": buckets, "coverage": {k: coverage(bs) for k, bs in stats.items()}},
                                         indent=2, default=str), encoding="utf-8")
     return files

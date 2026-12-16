@@ -87,11 +87,11 @@ def bucket(c: Case, edges: list[int]) -> str:
     return name
 
 
-def assign_buckets(cases: list[Case], edges: list[int] | None = None) -> list[int]:
+def assign_buckets(cases: list[Case], edges: list[int] | None = None, source: str | None = None) -> list[int]:
     """Writes case.meta['bucket'] on every case, plus how many recorded cases share its bucket
     (meta['bucket_traffic'] out of meta['traffic_total']), so shares reflect real traffic even
     after sampling. Returns the length edges used."""
-    source = "fixed" if edges else f"computed from {len(cases):,} recorded requests"
+    source = (source or "fixed, origin unknown") if edges else f"computed from {len(cases):,} recorded requests"
     edges = list(edges) if edges else length_edges(cases)
     counts = defaultdict(int)
     for c in cases:
@@ -104,18 +104,26 @@ def assign_buckets(cases: list[Case], edges: list[int] | None = None) -> list[in
 
 
 def read_edges(spec: str) -> list[int]:
-    """Length cutoffs to reuse: "203,242,258", or a previous JSON report (so two runs stay comparable)."""
+    """Length cutoffs to reuse: a previous JSON report (preferred), or "203,242,258"."""
+    return read_edges_with_source(spec)[0]
+
+
+def read_edges_with_source(spec: str) -> tuple[list[int], str]:
+    """The cutoffs plus where they came from. A report carries its provenance (how many requests,
+    when), so it travels with the numbers into the new report; typed numbers say so."""
     from pathlib import Path
     if Path(spec).exists():
         data = json.loads(Path(spec).read_text(encoding="utf-8"))
         edges = data.get("length_edges") if isinstance(data, dict) else None
         if not edges:
             raise ValueError(f"{spec} has no length_edges (reports from precut 0.1.5 or later have them)")
-        return [int(x) for x in edges]
+        origin = data.get("length_edges_source") or "origin not recorded"
+        when = f", {data['ran_at']}" if data.get("ran_at") else ""
+        return [int(x) for x in edges], f"reused from {Path(spec).name}: {origin}{when}"
     edges = [int(x.replace("_", "")) for x in spec.split(",")]
     if len(edges) != 3 or edges != sorted(edges):
-        raise ValueError("--length-edges needs three increasing numbers, e.g. 203,242,258")
-    return edges
+        raise ValueError("--length-edges needs three increasing numbers, e.g. 203,242,258, or a previous JSON report")
+    return edges, "typed by hand, origin unknown (pass a previous JSON report to keep its provenance)"
 
 
 def edges_of(outcomes) -> tuple[list[int] | None, str | None]:
@@ -130,15 +138,15 @@ def edges_line(outcomes) -> str | None:
     if not edges:
         return None
     return (f"length cutoffs {edges[0]:,} / {edges[1]:,} / {edges[2]:,} chars ({source}); "
-            f"reuse them with --length-edges {edges[0]},{edges[1]},{edges[2]} to compare runs")
+            "to compare a later run, pass this report's .json to --length-edges")
 
 
 def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7,
-               edges: list[int] | None = None) -> list[Case]:
+               edges: list[int] | None = None, source: str | None = None) -> list[Case]:
     """Up to per_bucket cases from each bucket (rare buckets keep all of theirs), then at most total,
     taken round-robin so every bucket stays represented. Buckets come from the whole recorded set;
     pass edges (e.g. from an earlier report) to keep the length cutoffs fixed across runs."""
-    assign_buckets(cases, edges)
+    assign_buckets(cases, edges, source)
     groups = defaultdict(list)
     for c in cases:
         groups[c.meta["bucket"]].append(c)

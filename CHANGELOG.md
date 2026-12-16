@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 (2026-12-16)
+- **`precut help`** lists every command, grouped by step, with an example and a one-line description; `precut help COMMAND` shows the options of one command. Running `precut` with no arguments shows the same list, and every option now has a description.
+- **"All commands" section** in the docs and README, generated from the same list as `precut help`, so the two cannot drift apart.
+- **Docs tab fits phones.** The Docs tab of the demo page was wider than a phone screen (the sidebar and text spread to about 900 pixels); its column now stays at screen width, with wide tables and code scrolling inside their own boxes.
+- **Cutoff provenance travels with reuse.** `--length-edges last-week.json` now records where the cutoffs came from in the new report ("reused from rehearsal-….json: computed from 1,390 recorded requests, 2026-12-09"); three typed numbers are marked "typed by hand, origin unknown". Reports suggest passing their own JSON file, print the exact command to compare a later run, and store `ran_at` in the JSON. Thanks to the r/LLMDevs thread.
+
 ## 0.1.6 (2026-12-16)
 - **Sample report refreshed.** The demo page's "Sample report" tab now shows a report produced by `precut demo`, with bucket tables, shares of traffic, the coverage line, length cutoffs and the worst example per bucket. `precut demo` reproduces it exactly.
 - **Report headers readable in Markdown.** The model, request count and cutoff lines of saved `.md` reports were merged into one paragraph when rendered (on GitHub, for example); each is now its own line.

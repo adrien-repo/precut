@@ -204,6 +204,7 @@ def run(folder: str = "precut_demo", volume: float = 2000, quiet: bool = False) 
     say(text(res))
     files = save(res, str(d / "reports"))
     say(f"\nReport: {files['html']}\n"
+        f"To compare a later run on the same buckets: --length-edges {files['json']}\n"
         "These were stand-in models. To rehearse your own traffic: add `import precut.record` to your app,\n"
         "then `precut run -m YOUR_MODEL -c successor` with your API key.")
     return res

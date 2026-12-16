@@ -133,7 +133,8 @@
   footer { margin-top:48px; color:var(--mute); font-size:12px; border-top:1px solid var(--line); padding-top:16px; }
   .err { color:var(--danger); }
   @media (max-width: 860px) {
-    .docs-layout { grid-template-columns:1fr; gap:0; }
+    .docs-layout { grid-template-columns:minmax(0, 1fr); gap:0; }
+    .docs-layout > * { min-width:0; }
     .sidebar { position:static; max-height:none; border-right:0; border-bottom:1px solid var(--line); padding:0 0 12px; margin-bottom:16px; }
     .summary ul { columns:1; } .anchor { display:none; }
   }
@@ -313,6 +314,9 @@
     pre .copy { top:4px; right:4px; }
   }
   @media (max-width: 480px) { .brand .sep, .brand .crumb { display:none; } }
+  #all-commands + p + .tablewrap table { width: 100%; }
+  #all-commands + p + .tablewrap td:first-child { width: 58%; }
+  #all-commands + p + .tablewrap td code { white-space: normal; word-break: normal; overflow-wrap: break-word; }
 </style>
 <script>
 try { var t = localStorage.getItem("pq-theme") || "dark"; if (t !== "auto") document.documentElement.setAttribute("data-theme", t); }

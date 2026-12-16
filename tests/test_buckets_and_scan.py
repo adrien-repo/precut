@@ -180,7 +180,35 @@ def test_length_cutoffs_are_saved_and_reusable(tmp_path):
         assert f"{edges[0]:,} / {edges[1]:,} / {edges[2]:,} chars" in txt
     assert read_edges(str(rep)) == edges                                   # from a saved report
     assert read_edges("100,1_000,5000") == [100, 1000, 5000]              # or typed
+    from precut.harness import read_edges_with_source
+    _, src = read_edges_with_source(str(rep))                              # provenance travels with the numbers
+    assert rep.name in src and "computed from" in src and data["ran_at"] in src
+    assert "typed by hand" in read_edges_with_source("100,1000,5000")[1]
     # fixed cutoffs: new traffic with a different length mix keeps the same bucket definitions
     shifted = [_case(i, "z" * (50 + 40 * i)) for i in range(40)]
-    picked = stratified(shifted, edges=edges)
-    assert all(c.meta["length_edges"] == edges and c.meta["edges_source"] == "fixed" for c in picked)
+    picked = stratified(shifted, edges=edges, source=src)
+    assert all(c.meta["length_edges"] == edges and c.meta["edges_source"] == src for c in picked)
+
+
+def test_help_lists_every_command_and_fits_a_terminal():
+    from precut.cli import COMMANDS
+    listed = {name for _, cmds in COMMANDS for name, _, _ in cmds}
+    run = lambda *a: subprocess.run([sys.executable, "-m", "precut", *a], capture_output=True, text=True,
+                                    encoding="utf-8", cwd=ROOT)
+    out = run("help")
+    assert out.returncode == 0 and all(f"precut {n}" in out.stdout for n in listed)
+    assert max(len(l) for l in out.stdout.splitlines()) <= 80
+    assert run().stdout == out.stdout                                     # bare `precut` shows the same list
+    import argparse, precut.cli as cli
+    seen = {}
+    orig = argparse._SubParsersAction.add_parser
+    def spy(self, name, **kw):
+        seen[name] = True
+        return orig(self, name, **kw)
+    argparse._SubParsersAction.add_parser = spy
+    try:
+        cli.main(["help"])
+    finally:
+        argparse._SubParsersAction.add_parser = orig
+    assert set(seen) == listed, set(seen) ^ listed                        # no command missing from the list
+    assert run("help", "calendar").stdout.startswith("usage: precut calendar")

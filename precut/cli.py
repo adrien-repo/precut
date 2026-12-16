@@ -1,26 +1,4 @@
-"""PreCut: cut over before your model is cut off.
-
-Know
-  precut status [PATH] [--fail-within 60] [--ics FILE]   models in your code, retirements, pinning, fallbacks
-  precut calendar [--days 90] [--hosts ...]              upcoming retirements
-  precut plan MODEL [--ics FILE]                         the 60-day migration plan, dated
-
-Prepare
-  precut init [PATH]                                     precut.json routing table + weekly CI workflow
-  precut golden [--size 300]                             freeze a reviewed golden set from real traffic
-
-Rehearse
-  precut run -m MODEL -c successor -c MODEL@HOST [--judge auto] [--expect ...] [--check f.py:fn] [--prompt FILE]
-  precut drift -m MODEL --cases golden.jsonl [--gate 0.90]   today's model vs its own reference answers (CI)
-  precut export -m MODEL -c ...                          promptfoo config for deeper evaluation
-
-Switch
-  precut rollout shadow|start|status|advance|rollback|finish [--route default]
-  precut swap OLD NEW[@host] [PATH] [--write]            for code that names models directly
-  precut monitor [--days 30]                             after the switch: refusals, contracts, tokens, latency
-
-  precut site OUTDIR · precut update
-"""
+"""PreCut command line. `precut help` lists every command; `precut help COMMAND` shows its options."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +6,66 @@ import json
 import sys
 
 from . import catalog
+
+
+# One list of commands feeds `precut help`, `precut --help` and the "All commands" section of the docs.
+COMMANDS = [
+    ("Try it", [
+        ("demo", "precut demo", "record and rehearse on stand-in models: no API key, no cost"),
+    ]),
+    ("Know what retires", [
+        ("status", "precut status [PATH] [--fail-within 60] [--ics FILE]",
+         "models in your code: retirements, successors, unknown names, pinning"),
+        ("calendar", "precut calendar [--days 90] [--search NAME] [--hosts openai anthropic]",
+         "upcoming retirements; a name search also shows models already retired"),
+        ("plan", "precut plan MODEL [--ics FILE]", "a dated migration plan working back from the shut-off date"),
+    ]),
+    ("Record and prepare", [
+        ("init", "precut init [PATH]", "create precut.json (one routing table) and a weekly CI check"),
+        ("golden", "precut golden [--size 300]", "turn recordings into a balanced test set for someone to review"),
+    ]),
+    ("Rehearse", [
+        ("run", "precut run -m MODEL -c successor -c MODEL@HOST [--judge auto] [--prompt FILE]",
+         "replay real requests on candidates: verdicts by bucket, cost per month"),
+        ("drift", "precut drift -m MODEL --cases golden.jsonl [--gate 0.90]",
+         "today's model against its own reference answers (CI)"),
+        ("export", "precut export -m MODEL -c successor --out promptfooconfig.yaml",
+         "write a promptfoo config from your recorded requests"),
+    ]),
+    ("Switch", [
+        ("rollout", "precut rollout ACTION [--route NAME]",
+         "ACTION: shadow, start, status, advance, rollback or finish"),
+        ("swap", "precut swap OLD NEW[@host] [PATH] [--write]", "change a model name across code that names it directly"),
+        ("monitor", "precut monitor [--days 30]", "after the switch: refusals, contract failures, tokens, latency"),
+    ]),
+    ("Maintenance", [
+        ("update", "precut update", "refresh the model catalog (otherwise refreshed once a day)"),
+        ("site", "precut site OUTDIR", "build the single-file demo page"),
+        ("help", "precut help [COMMAND]", "this list, or the options of one command"),
+    ]),
+]
+
+RECORD_NOTE = "Recording is one line in your app, not a command: import precut.record"
+
+
+def commands_text() -> str:
+    out = ["PreCut: cut over before your model is cut off.", ""]
+    for group, cmds in COMMANDS:
+        out.append(group)
+        for _, ex, desc in cmds:
+            out += [f"  {ex}", f"      {desc}"]
+        out.append("")
+    out += [RECORD_NOTE, "Options of one command: precut help COMMAND (or precut COMMAND --help)."]
+    return "\n".join(out)
+
+
+def commands_markdown() -> str:
+    pipe = "\\|"
+    rows = ["| command | what it does |", "|---|---|"]
+    for group, cmds in COMMANDS:
+        rows.append(f"| **{group}** | |")
+        rows += ["| `" + ex.replace("|", pipe) + f"` | {desc} |" for _, ex, desc in cmds]
+    return "\n".join(rows)
 
 
 def _when(d):
@@ -43,7 +81,7 @@ def _add_rehearsal_args(r):
     r.add_argument("--per-bucket", type=int, default=40,
                    help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap")
     r.add_argument("--bucket-floor", type=int, default=5, help="a bucket with fewer cases cannot pass as safe")
-    r.add_argument("--length-edges", help="fixed length cutoffs, '203,242,258' or a previous JSON report, so runs stay comparable")
+    r.add_argument("--length-edges", help="reuse length cutoffs so runs stay comparable: a previous JSON report (keeps where they came from) or '203,242,258'")
     r.add_argument("--noise", type=int, default=30, help="re-run today's model on N cases (0 = skip)")
     r.add_argument("--judge", help="'auto' (another model family than those compared) or MODEL@HOST")
     r.add_argument("--threshold", type=float, default=0.85, help="judge score needed to pass (0-1)")
@@ -70,38 +108,39 @@ def _expect(s):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="precut", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p = argparse.ArgumentParser(prog="precut", description=commands_text(), formatter_class=argparse.RawDescriptionHelpFormatter,
+                                usage="precut COMMAND [options]   (precut help lists them all)")
+    sub = p.add_subparsers(dest="cmd", metavar="COMMAND", prog="precut")
 
     dm = sub.add_parser("demo", help="try record + rehearse on stand-in models: no API key, no cost")
-    dm.add_argument("--dir", default="precut_demo")
+    dm.add_argument("--dir", default="precut_demo", help="folder for the demo recordings and reports")
 
     s = sub.add_parser("status", help="models in your code: retirements, pinning, fallbacks")
-    s.add_argument("path", nargs="?", default=".")
-    s.add_argument("--recordings", default=".precut/recordings.jsonl")
-    s.add_argument("--config", default="precut.json")
+    s.add_argument("path", nargs="?", default=".", help="project folder or file to scan (default: here)")
+    s.add_argument("--recordings", default=".precut/recordings.jsonl", help="recordings to summarise")
+    s.add_argument("--config", default="precut.json", help="routing table to check")
     s.add_argument("--fail-within", type=int, help="exit 1 if a model you use retires within N days (CI)")
     s.add_argument("--ics", help="write retirement reminders to this calendar file")
 
     c = sub.add_parser("calendar", help="upcoming retirements")
-    c.add_argument("--days", type=int, default=90)
-    c.add_argument("--hosts", nargs="*")
-    c.add_argument("--search")
+    c.add_argument("--days", type=int, default=90, help="how far ahead to look (default 90)")
+    c.add_argument("--hosts", nargs="*", help="only these hosts, e.g. openai anthropic")
+    c.add_argument("--search", help="part of a model name; also shows models already retired")
 
     pl = sub.add_parser("plan", help="dated 60-day migration plan")
-    pl.add_argument("model")
-    pl.add_argument("--out", default="MIGRATION.md")
-    pl.add_argument("--ics")
+    pl.add_argument("model", help="the model you use today")
+    pl.add_argument("--out", default="MIGRATION.md", help="where to write the plan")
+    pl.add_argument("--ics", help="also write calendar reminders to this file")
 
     i = sub.add_parser("init", help="create precut.json and a weekly CI workflow")
-    i.add_argument("path", nargs="?", default=".")
-    i.add_argument("--force", action="store_true")
+    i.add_argument("path", nargs="?", default=".", help="project folder (default: here)")
+    i.add_argument("--force", action="store_true", help="overwrite an existing precut.json")
 
     g = sub.add_parser("golden", help="freeze a golden set from recordings, for review")
-    g.add_argument("--cases", default=".precut/recordings.jsonl")
-    g.add_argument("--model", "-m")
-    g.add_argument("--size", type=int, default=300)
-    g.add_argument("--out", default=".precut/golden.jsonl")
+    g.add_argument("--cases", default=".precut/recordings.jsonl", help="recordings to sample from")
+    g.add_argument("--model", "-m", help="only requests to this model")
+    g.add_argument("--size", type=int, default=300, help="number of cases (default 300)")
+    g.add_argument("--out", default=".precut/golden.jsonl", help="where to write the set and its review file")
 
     r = sub.add_parser("run", help="rehearse a swap on your real requests")
     _add_rehearsal_args(r)
@@ -112,27 +151,40 @@ def main(argv=None):
     e.set_defaults(out="promptfooconfig.yaml")
 
     ro = sub.add_parser("rollout", help="shadow, canary ramp, rollback, finish")
-    ro.add_argument("action", choices=["shadow", "start", "status", "advance", "rollback", "finish"])
-    ro.add_argument("--route", default="default")
-    ro.add_argument("--config", default="precut.json")
+    ro.add_argument("action", choices=["shadow", "start", "status", "advance", "rollback", "finish"], help="shadow, start, status, advance, rollback or finish")
+    ro.add_argument("--route", default="default", help="route name in precut.json")
+    ro.add_argument("--config", default="precut.json", help="routing table")
     ro.add_argument("--force", action="store_true", help="advance even if the stage is not ready")
 
     mo = sub.add_parser("monitor", help="after the switch: refusals, contracts, tokens, latency")
-    mo.add_argument("--days", type=int, default=30)
-    mo.add_argument("--log", default=".precut/live.jsonl")
-    mo.add_argument("--route")
+    mo.add_argument("--days", type=int, default=30, help="period to summarise (default 30)")
+    mo.add_argument("--log", default=".precut/live.jsonl", help="live log written by the runtime client")
+    mo.add_argument("--route", help="only this route")
 
     w = sub.add_parser("swap", help="change a model name across your code")
-    w.add_argument("old")
+    w.add_argument("old", help="model name to replace")
     w.add_argument("new", help="new model, optionally model@host")
-    w.add_argument("path", nargs="?", default=".")
-    w.add_argument("--write", action="store_true")
+    w.add_argument("path", nargs="?", default=".", help="project folder (default: here)")
+    w.add_argument("--write", action="store_true", help="apply the changes (default: show the diff only)")
 
     t = sub.add_parser("site", help="build the single-file demo page")
-    t.add_argument("outdir")
+    t.add_argument("outdir", help="folder to write index.html into")
     sub.add_parser("update", help="refresh the model catalog")
+    h = sub.add_parser("help", help="list every command, or the options of one")
+    h.add_argument("command", nargs="?")
 
     a = p.parse_args(argv)
+    if a.cmd in (None, "help"):
+        name = getattr(a, "command", None)
+        if name:
+            if name not in sub.choices or name == "help":
+                print(f"Unknown command: {name}\n")
+                print(commands_text())
+                return 2
+            sub.choices[name].print_help()
+            return 0
+        print(commands_text())
+        return 0
     for stream in (sys.stdout, sys.stderr):   # never crash on a console that cannot show a character
         try:
             stream.reconfigure(errors="replace")
@@ -302,10 +354,10 @@ def _prepare(a, drift=False):
     if not allc:
         sys.exit(f"No cases for {model} in {a.cases}" + (" marked approved." if a.approved_only else "."))
     try:
-        edges = harness.read_edges(a.length_edges) if getattr(a, "length_edges", None) else None
+        edges, source = harness.read_edges_with_source(a.length_edges) if getattr(a, "length_edges", None) else (None, None)
     except (ValueError, OSError) as err:
         sys.exit(str(err))
-    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples, edges=edges)
+    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples, edges=edges, source=source)
     nb = len({c.meta["bucket"] for c in cs})
     print(f"Sample: {len(cs)} of {len(allc)} recorded requests, across {nb} bucket(s) "
           "(length quartile x tools x structured output; rare buckets kept whole).")
@@ -361,6 +413,7 @@ def _execute(a, drift=False):
     print(text(res))
     files = save(res, a.out)
     print(f"\nReport: {files['html']}  (also .md and .json)")
+    print(f"To compare a later run on the same buckets: --length-edges {files['json']}")
     best = max(res["candidates"], key=lambda r_: r_.pass_rate)
     if best.pass_rate < a.gate:
         print(f"\nGATE: best pass rate {best.pass_rate:.0%} is below {a.gate:.0%}.")
