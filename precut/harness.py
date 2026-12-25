@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import random
 import re
 from collections import defaultdict
@@ -159,6 +160,40 @@ def edges_line(outcomes) -> str | None:
             "to compare a later run, pass this report's .json to --length-edges")
 
 
+Z = 1.96          # 95% two-sided
+
+
+def wilson(k: int, n: int, z: float = Z) -> tuple[float, float]:
+    """95% range for a pass rate of k out of n (Wilson score interval). 40/40 gives about 91%-100%."""
+    if n <= 0:
+        return 0.0, 1.0
+    p = k / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return max(0.0, (c - h) / d), min(1.0, (c + h) / d)
+
+
+def cases_needed(bar: float, rate: float = 1.0, limit: int = 10000) -> int | None:
+    """Smallest number of cases at this pass rate whose range clears the bar (low end >= bar).
+    rate 1.0: all clean, e.g. 35 for a 90% bar, 73 for 95%. None if the rate is at or below the bar."""
+    if rate <= bar:
+        return None
+    for n in range(1, limit + 1):
+        if wilson(round(rate * n), n)[0] >= bar:
+            return n
+    return None
+
+
+def auto_per_bucket(gate: float) -> int:
+    """Cases to keep per bucket so a bucket can clear the gate even with one miss
+    (53 at 90%, 110 at 95%), never fewer than 40."""
+    for n in range(2, 10000):
+        if wilson(n - 1, n)[0] >= gate:
+            return max(40, n)
+    return 40
+
+
 def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7,
                edges: list[int] | None = None, source: str | None = None) -> list[Case]:
     """Up to per_bucket cases from each bucket (rare buckets keep all of theirs), then at most total,
@@ -187,9 +222,13 @@ def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None
     return picked
 
 
-def bucket_stats(outcomes, floor: int = 5) -> list[dict]:
-    """Per bucket: cases rehearsed, share of recorded traffic, pass rate, whether there are too
-    few to judge, the worst examples."""
+def bucket_stats(outcomes, floor: int = 5, bar: float | None = None) -> list[dict]:
+    """Per bucket: cases rehearsed, share of recorded traffic, pass rate with its 95% range, the worst
+    examples, and (given a bar) where the bucket stands:
+      thin      fewer than `floor` cases, nothing to say
+      clears    the low end of the range is at or above the bar
+      below     the pass rate itself is under the bar
+      unproven  the pass rate is above the bar but the range still dips under it (too few cases)"""
     from .compare import RANK
     groups = defaultdict(list)
     for o in outcomes:
@@ -200,21 +239,60 @@ def bucket_stats(outcomes, floor: int = 5) -> list[dict]:
     for k, os_ in sorted(groups.items()):
         failing = sorted((o for o in os_ if not o.passed),
                          key=lambda o: (-RANK.get(o.verdict, 0), o.judge_score if o.judge_score is not None else o.similarity))
-        out.append(dict(bucket=k, cases=len(os_), traffic=traffic[k], traffic_share=traffic[k] / total,
-                        pass_rate=sum(o.passed for o in os_) / len(os_), thin=len(os_) < floor, worst=failing[:3]))
+        n, passed = len(os_), sum(o.passed for o in os_)
+        lo, hi = wilson(passed, n)
+        b = dict(bucket=k, cases=n, passed=passed, traffic=traffic[k], traffic_share=traffic[k] / total,
+                 pass_rate=passed / n, low=lo, high=hi, thin=n < floor, worst=failing[:3])
+        if bar is not None:
+            rate = passed / n
+            b["bar"] = bar
+            b["status"] = ("thin" if n < floor else "clears" if lo >= bar else "below" if rate < bar else "unproven")
+            b["cases_needed"] = cases_needed(bar, rate) if b["status"] == "unproven" else None
+        out.append(b)
     return out
+
+
+def pct(x: float, bar: float | None = None) -> str:
+    """Whole percent, or one decimal when rounding would hide which side of the bar it is on (89.8%, not 90%)."""
+    if bar is not None and round(x * 100) == round(bar * 100) and abs(x - bar) > 1e-9:
+        return f"{x:.1%}"
+    return f"{x:.0%}"
+
+
+def range_text(b: dict) -> str:
+    """'87%-99%' style; the low end gets a decimal if it sits just under the bar."""
+    return f"{pct(b['low'], b.get('bar'))}-{pct(b['high'])}"
+
+
+def status_text(b: dict) -> str:
+    st = b.get("status")
+    if st == "thin" or (st is None and b["thin"]):
+        return "too few to judge"
+    if st == "clears":
+        return f"clears {b['bar']:.0%}"
+    if st == "below":
+        return f"below {b['bar']:.0%}"
+    if st == "unproven":
+        need = b.get("cases_needed")
+        return "not proven" + (f", needs ~{need} cases" if need else "")
+    return ""
 
 
 def coverage(stats: list[dict]) -> dict:
     """How much recorded traffic was actually judged, and the pass rate weighted by real traffic.
 
     Sampling by bucket over-represents rare buckets on purpose, so the sample's raw pass rate is not
-    what users would see; this re-weights each judged bucket by its share of recorded traffic."""
+    what users would see; this re-weights each judged bucket by its share of recorded traffic.
+    With a bar, also the share of traffic in buckets whose whole range clears it."""
     judged = [b for b in stats if not b["thin"]]
     j_share = sum(b["traffic_share"] for b in judged)
     thin = [b for b in stats if b["thin"]]
-    return dict(judged_share=j_share, unjudged_share=sum(b["traffic_share"] for b in thin), unjudged_buckets=len(thin),
-                weighted_pass=(sum(b["pass_rate"] * b["traffic_share"] for b in judged) / j_share) if j_share else None)
+    c = dict(judged_share=j_share, unjudged_share=sum(b["traffic_share"] for b in thin), unjudged_buckets=len(thin),
+             weighted_pass=(sum(b["pass_rate"] * b["traffic_share"] for b in judged) / j_share) if j_share else None)
+    if stats and "status" in stats[0]:
+        c["bar"] = stats[0]["bar"]
+        c["proven_share"] = sum(b["traffic_share"] for b in stats if b["status"] == "clears")
+    return c
 
 
 def coverage_line(stats: list[dict]) -> str:
@@ -224,6 +302,8 @@ def coverage_line(stats: list[dict]) -> str:
     if c["unjudged_buckets"]:
         s += (f"; {c['unjudged_share']:.0%} of recorded traffic sits in {c['unjudged_buckets']} bucket(s) "
               f"too small to judge, so {c['judged_share']:.0%} was judged")
+    if "proven_share" in c:
+        s += f"; {c['proven_share']:.0%} of recorded traffic is in buckets shown to clear {c['bar']:.0%} (95% range)"
     return s
 
 

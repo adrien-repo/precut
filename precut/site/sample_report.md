@@ -1,6 +1,6 @@
-# Rehearsal report (2026-12-16 12:27)
+# Rehearsal report (2026-12-25 04:51)
 
-Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (29 days)
+Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (20 days)
 
 Real requests replayed: **139** · traffic about 2,000 calls/day
 
@@ -29,17 +29,17 @@ Length cutoffs 203 / 242 / 258 chars (computed from 139 recorded requests); to c
 
 **By bucket** (length quartile × tools × structured output)
 
-| bucket | share of traffic | cases | pass | note |
-|---|---|---|---|---|
-| length Q1 (<= 203 chars) | 24% | 34 | 62% |  |
-| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
-| length Q2 (204-242 chars) | 25% | 35 | 49% |  |
-| length Q3 (243-258 chars) | 24% | 34 | 59% |  |
-| length Q4 (> 258 chars) | 6% | 9 | 67% |  |
-| length Q4 (> 258 chars) + structured | 12% | 16 | 100% |  |
-| length Q4 (> 258 chars) + tools | 6% | 8 | 50% |  |
+| bucket | share of traffic | cases | pass | 95% range | note |
+|---|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 62% | 45%-76% | below 90% |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | 44%-100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 49% | 33%-64% | below 90% |
+| length Q3 (243-258 chars) | 24% | 34 | 59% | 42%-74% | below 90% |
+| length Q4 (> 258 chars) | 6% | 9 | 67% | 35%-88% | below 90% |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 100% | 81%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 50% | 22%-78% | below 90% |
 
-Coverage: pass rate weighted by real traffic 62%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
+Coverage: pass rate weighted by real traffic 62%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged; 0% of recorded traffic is in buckets shown to clear 90% (95% range).
 
 *Worst in length Q1 (<= 203 chars)*: **format** same number, wrapped in text
 
@@ -124,7 +124,7 @@ Coverage: pass rate weighted by real traffic 62%; 2% of recorded traffic sits in
 
 ## Qwen/Qwen3-235B-A22B-Instruct-2507 @ Nebius (stand-in): review
 
-answers match as closely as today's model matches itself; weak bucket(s): length Q4 (> 258 chars) + structured 81% pass (16 cases); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
+answers match as closely as today's model matches itself; weak bucket(s): length Q4 (> 258 chars) + structured 81% pass (16 cases); 61% of recorded traffic is in 4 bucket(s) that pass but are too small to show they clear 90% (e.g. length Q1 (<= 203 chars): 34/34, could be as low as 89.8%); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
 
 **By request type**
 
@@ -137,17 +137,17 @@ answers match as closely as today's model matches itself; weak bucket(s): length
 
 **By bucket** (length quartile × tools × structured output)
 
-| bucket | share of traffic | cases | pass | note |
-|---|---|---|---|---|
-| length Q1 (<= 203 chars) | 24% | 34 | 100% |  |
-| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
-| length Q2 (204-242 chars) | 25% | 35 | 100% |  |
-| length Q3 (243-258 chars) | 24% | 34 | 100% |  |
-| length Q4 (> 258 chars) | 6% | 9 | 100% |  |
-| length Q4 (> 258 chars) + structured | 12% | 16 | 81% |  |
-| length Q4 (> 258 chars) + tools | 6% | 8 | 100% |  |
+| bucket | share of traffic | cases | pass | 95% range | note |
+|---|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 100% | 89.8%-100% | not proven, needs ~35 cases |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | 44%-100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 100% | 90.1%-100% | clears 90% |
+| length Q3 (243-258 chars) | 24% | 34 | 100% | 89.8%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) | 6% | 9 | 100% | 70%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 81% | 57%-93% | below 90% |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 100% | 68%-100% | not proven, needs ~35 cases |
 
-Coverage: pass rate weighted by real traffic 98%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
+Coverage: pass rate weighted by real traffic 98%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged; 25% of recorded traffic is in buckets shown to clear 90% (95% range).
 
 *Worst in length Q4 (> 258 chars) + structured*: **changed** 1 of 2 values differ
 
@@ -180,7 +180,7 @@ Coverage: pass rate weighted by real traffic 98%; 2% of recorded traffic sits in
 
 ## gpt-6-luna (stand-in) + strict prompt: risky
 
-3% format breaks or refusals; answers use 10.0x the output tokens: check the examples before switching; weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
+3% format breaks or refusals; answers use 10.0x the output tokens: check the examples before switching; weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases); 67% of recorded traffic is in 4 bucket(s) that pass but are too small to show they clear 90% (e.g. length Q1 (<= 203 chars): 34/34, could be as low as 89.8%); 2% of recorded traffic is in 1 bucket(s) with fewer than 5 cases, too few to judge: length Q1 (<= 203 chars) + tools (3)
 
 **By request type**
 
@@ -193,17 +193,17 @@ Coverage: pass rate weighted by real traffic 98%; 2% of recorded traffic sits in
 
 **By bucket** (length quartile × tools × structured output)
 
-| bucket | share of traffic | cases | pass | note |
-|---|---|---|---|---|
-| length Q1 (<= 203 chars) | 24% | 34 | 100% |  |
-| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | too few to judge |
-| length Q2 (204-242 chars) | 25% | 35 | 100% |  |
-| length Q3 (243-258 chars) | 24% | 34 | 100% |  |
-| length Q4 (> 258 chars) | 6% | 9 | 100% |  |
-| length Q4 (> 258 chars) + structured | 12% | 16 | 100% |  |
-| length Q4 (> 258 chars) + tools | 6% | 8 | 50% |  |
+| bucket | share of traffic | cases | pass | 95% range | note |
+|---|---|---|---|---|---|
+| length Q1 (<= 203 chars) | 24% | 34 | 100% | 89.8%-100% | not proven, needs ~35 cases |
+| length Q1 (<= 203 chars) + tools | 2% | 3 | 100% | 44%-100% | too few to judge |
+| length Q2 (204-242 chars) | 25% | 35 | 100% | 90.1%-100% | clears 90% |
+| length Q3 (243-258 chars) | 24% | 34 | 100% | 89.8%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) | 6% | 9 | 100% | 70%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) + structured | 12% | 16 | 100% | 81%-100% | not proven, needs ~35 cases |
+| length Q4 (> 258 chars) + tools | 6% | 8 | 50% | 22%-78% | below 90% |
 
-Coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged.
+Coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged; 25% of recorded traffic is in buckets shown to clear 90% (95% range).
 
 *Worst in length Q4 (> 258 chars) + tools*: **format** fields differ: missing order_id; new orderId
 

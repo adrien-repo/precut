@@ -286,23 +286,37 @@ def _inflation(res: Result, noise: Result | None) -> str:
     return ("; " + "; ".join(notes)) if notes else ""
 
 
+def bucket_bar(res: Result, noise: Result | None, gate: float = 0.90) -> float:
+    """The pass rate each bucket must clear: the gate when cases are judged or checked, otherwise
+    today's model's own match rate minus 3 points, never above the gate."""
+    judged = res.judged or res.newly_failing or any(o.check_msgs for o in res.outcomes)
+    return gate if judged else min(gate, (noise.ok if noise and noise.outcomes else 1.0) - 0.03)
+
+
 def verdict(res: Result, noise: Result | None, gate: float = 0.90, floor: int = 5) -> tuple[str, str]:
     """('safe' | 'review' | 'risky', reason). Judged against today's model's own variability,
-    overall and then bucket by bucket, so a weak or thin bucket cannot hide inside a good average."""
+    overall and then bucket by bucket, so a weak or thin bucket cannot hide inside a good average.
+    A bucket only counts as passing when the low end of its 95% range clears the bar: 39/40 is
+    97.5% but could really be 87%, so it does not clear a 90% bar."""
     v, why = _overall(res, noise, gate)
     if v == "risky" or res.target.role == "baseline":
         return v, why
-    from .harness import bucket_stats, coverage
-    stats = bucket_stats(res.outcomes, floor)
-    if len(stats) <= 1 and not any(b["thin"] for b in stats):
+    from .harness import bucket_stats, coverage, pct
+    bar = bucket_bar(res, noise, gate)
+    stats = bucket_stats(res.outcomes, floor, bar)
+    if len(stats) <= 1 and not any(b["thin"] for b in stats) and all(b["status"] == "clears" for b in stats):
         return v, why
-    judged = res.judged or res.newly_failing or any(o.check_msgs for o in res.outcomes)
-    bar = gate if judged else min(gate, (noise.ok if noise and noise.outcomes else 1.0) - 0.03)
-    weak = [b for b in stats if not b["thin"] and b["pass_rate"] < bar]
-    thin = [b for b in stats if b["thin"]]
+    weak = [b for b in stats if b["status"] == "below"]
+    unproven = [b for b in stats if b["status"] == "unproven"]
+    thin = [b for b in stats if b["status"] == "thin"]
     notes = []
     if weak:
         notes.append("weak bucket(s): " + "; ".join(f"{b['bucket']} {b['pass_rate']:.0%} pass ({b['cases']} cases)" for b in weak[:3]))
+    if unproven:
+        share = sum(b["traffic_share"] for b in unproven)
+        ex = max(unproven, key=lambda b: b["traffic_share"])
+        notes.append(f"{share:.0%} of recorded traffic is in {len(unproven)} bucket(s) that pass but are too small to show "
+                     f"they clear {bar:.0%} (e.g. {ex['bucket']}: {ex['passed']}/{ex['cases']}, could be as low as {pct(ex['low'], bar)})")
     if thin:
         notes.append(f"{coverage(stats)['unjudged_share']:.0%} of recorded traffic is in {len(thin)} bucket(s) "
                      f"with fewer than {floor} cases, too few to judge: "

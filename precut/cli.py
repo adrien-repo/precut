@@ -78,8 +78,9 @@ def _add_rehearsal_args(r):
     r.add_argument("--cases", default=".precut/recordings.jsonl", help="recordings, golden set, or your own JSONL/CSV")
     r.add_argument("--approved-only", action="store_true", help="only golden cases marked approved")
     r.add_argument("--samples", type=int, default=300, help="at most this many cases in total")
-    r.add_argument("--per-bucket", type=int, default=40,
-                   help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap")
+    r.add_argument("--per-bucket", type=int, default=None,
+                   help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap. "
+                        "Default: sized from --gate so a bucket can clear it with one miss (53 at 0.90, 110 at 0.95)")
     r.add_argument("--bucket-floor", type=int, default=5, help="a bucket with fewer cases cannot pass as safe")
     r.add_argument("--length-edges", help="reuse length cutoffs so runs stay comparable: a previous JSON report (keeps where they came from) or '203,242,258'")
     r.add_argument("--noise", type=int, default=30, help="re-run today's model on N cases (0 = skip)")
@@ -366,10 +367,17 @@ def _prepare(a, drift=False):
         edges, source = harness.read_edges_with_source(a.length_edges) if getattr(a, "length_edges", None) else (None, None)
     except (ValueError, OSError) as err:
         sys.exit(str(err))
-    cs = harness.stratified(allc, per_bucket=getattr(a, "per_bucket", 40), total=a.samples, edges=edges, source=source)
+    per_bucket = getattr(a, "per_bucket", None)
+    gate = getattr(a, "gate", 0.90)
+    if per_bucket is None:
+        per_bucket = harness.auto_per_bucket(gate)
+    cs = harness.stratified(allc, per_bucket=per_bucket, total=a.samples, edges=edges, source=source)
     nb = len({c.meta["bucket"] for c in cs})
     print(f"Sample: {len(cs)} of {len(allc)} recorded requests, across {nb} bucket(s) "
-          "(length quartile x tools x structured output; rare buckets kept whole).")
+          f"(length quartile x tools x structured output; up to {per_bucket or 'all'} per bucket, rare buckets kept whole).")
+    if per_bucket:
+        print(f"A bucket passes only if the low end of its 95% range clears the bar: with {gate:.0%}, "
+              f"that takes {harness.cases_needed(gate)} clean cases, or {harness.auto_per_bucket(gate)} with one miss.")
     if drift:
         if not base:
             sys.exit(f"Unknown model {model}")
