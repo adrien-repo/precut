@@ -1,4 +1,4 @@
-# Rehearsal report (2026-12-25 04:51)
+# Rehearsal report (2026-12-25 11:42)
 
 Today's model: **gpt-4.1-mini** on openai, retires **2027-01-14** (20 days)
 

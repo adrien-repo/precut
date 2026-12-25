@@ -194,6 +194,39 @@ def auto_per_bucket(gate: float) -> int:
     return 40
 
 
+def clear_chance(n: int, true_rate: float, bar: float) -> float:
+    """Chance that a bucket of n cases clears the bar (low end of its 95% range at or above it)
+    when the model's real pass rate is true_rate. 53 cases at a real 98% clear 90% about 71% of the time."""
+    if n <= 0:
+        return 0.0
+    k_min = next((k for k in range(n + 1) if wilson(k, n)[0] >= bar), None)
+    if k_min is None:
+        return 0.0
+    q = 1 - true_rate
+    return sum(math.comb(n, k) * true_rate ** k * q ** (n - k) for k in range(k_min, n + 1))
+
+
+def size_for(bar: float, expect: float, buckets: int, target: float = 0.80, limit: int = 2000) -> int | None:
+    """Cases per bucket so that a model whose real pass rate is `expect` clears the bar in every one of
+    `buckets` buckets with chance `target` (about 100 per bucket for 4 buckets at 98% vs 90%).
+    None when expect is not above the bar: no sample size can make that pass reliably."""
+    if expect <= bar or buckets < 1:
+        return None
+    per = target ** (1 / buckets)
+    for n in range(cases_needed(bar) or 1, limit + 1):
+        if clear_chance(n, expect, bar) >= per:
+            return n
+    return None
+
+
+def all_clear_chance(sizes: list[int], expect: float, bar: float) -> float:
+    """Chance that every bucket clears, given each bucket's case count."""
+    c = 1.0
+    for n in sizes:
+        c *= clear_chance(n, expect, bar)
+    return c
+
+
 def stratified(cases: list[Case], per_bucket: int = 40, total: int | None = None, seed: int = 7,
                edges: list[int] | None = None, source: str | None = None) -> list[Case]:
     """Up to per_bucket cases from each bucket (rare buckets keep all of theirs), then at most total,
@@ -351,7 +384,8 @@ def write_golden(cases: list[Case], path: str) -> tuple[Path, Path]:
 def coverage_warnings(cases: list[Case]) -> list[str]:
     w = []
     if len(cases) < 200:
-        w.append(f"only {len(cases)} cases: aim for 200-500 covering every request type")
+        w.append(f"only {len(cases)} cases: aim for 200-500 covering every request type, and about 100 per bucket "
+                 "so a good model passes reliably")
     cats = defaultdict(int)
     for c in cases:
         cats[category(c)] += 1

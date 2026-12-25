@@ -245,7 +245,7 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
 A day of recorded traffic is mostly the common path, while migrations tend to break in the tail: the longest contexts, the rare tool call, structured output. So the sample is built by bucket rather than by frequency:
 
 - **buckets:** input length quartile (of your own traffic) × uses tools × structured output, so at most 16;
-- **per bucket:** sized from your bar. By default PreCut keeps enough cases for a bucket to clear `--gate` even with one miss (53 per bucket at 0.90, 110 at 0.95); rare buckets keep all of theirs. `--per-bucket N` sets it by hand, and `--samples` (300 in total by default) can cap it, so raise that if buckets come out *not proven*;
+- **per bucket:** sized so a good replacement passes most of the time, not just a perfect one. PreCut assumes a good model is really about 98% right (`--expect-rate 0.98`) and keeps enough cases per bucket for it to clear `--gate` in **every** bucket about 8 runs in 10: around 100 per bucket with 4 buckets at a 90% bar, more with more buckets. (A flat 53 per bucket would let a really-98% model clear all 4 buckets only about 1 time in 4.) A model that is really at 88% still almost never passes. Rare buckets keep all of theirs, and the run says up front how likely a good model is to clear everything, and which buckets are too small to get there. `--per-bucket N` sets the size by hand and `--samples N` caps the total;
 - **95% range:** each bucket's pass rate comes with its range (Wilson interval), and a bucket only passes when the **low end** clears the bar. 40/40 could really be about 91%, so it clears 90% but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it does not clear 90%. A bucket that passes but is too small to prove it is marked *not proven*, with roughly how many cases would settle it, and keeps the candidate from being marked safe;
 - **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge*;
 - **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, case count, pass rate and worst examples;
@@ -270,7 +270,7 @@ What each rehearsal feature does:
 | part | details |
 |---|---|
 | comparison | Type-aware: JSON (keys and values), numbers (`8,492,014` = `8492014`; whole numbers such as IDs must match exactly, decimals within 0.5%), labels, text, and tool calls (name and arguments, field by field). Verdicts: `same`, `close`, `changed`, `format`, `refusal`, `error` |
-| sampling | By bucket (length quartile × tools × structured output): `--per-bucket` (default sized from `--gate`), a 95% range per bucket, `--bucket-floor 5`, `--samples 300` in total, `--length-edges` to keep cutoffs fixed across runs |
+| sampling | By bucket (length quartile × tools × structured output): `--per-bucket` (default sized from `--gate` and `--expect-rate`), a 95% range per bucket, `--bucket-floor 5`, `--samples` to cap the total, `--length-edges` to keep cutoffs fixed across runs |
 | noise floor | Today's model is re-run on a sample; candidates are judged against its own baseline variability |
 | judge (`--judge auto`) | A model from a different family scores changed answers 0–10 on accuracy, completeness, and format; passes at `0.85` (`--threshold`) |
 | checks | `--expect json:order_id,category` (or `number`, `label:a,b`) and `--check file.py:fn` for custom downstream rules |
@@ -419,7 +419,7 @@ m = rh.find("gpt-4.1-mini")
 print(m.retires, rh.successor_of(m).api_id)            # 2027-01-14 gpt-6-luna
 
 from precut.harness import stratified
-cases = stratified(rh.load_cases(".precut/golden.jsonl", approved_only=True), per_bucket=53)
+cases = stratified(rh.load_cases(".precut/golden.jsonl", approved_only=True), per_bucket=100)
 res = rh.rehearse(cases, m, [rh.resolve("successor", m),
                              rh.resolve("Qwen/Qwen3-235B-A22B-Instruct-2507@nebius", m)])
 for r in res["candidates"]:

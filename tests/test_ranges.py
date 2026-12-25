@@ -62,3 +62,34 @@ def test_perfect_but_small_bucket_is_not_safe():
     outs = [_o(c, True) for c in cases]
     v, why = verdict(_result(outs), _result([_o(c, True) for c in cases[:30]], "noise"))
     assert v == "review" and "too small to show" in why
+
+
+# 0.1.12: size buckets so a model that is really good passes most of the time
+
+def test_clear_chance_matches_the_reddit_numbers():
+    from precut.harness import all_clear_chance, clear_chance
+    assert abs(clear_chance(53, 0.98, 0.90) - 0.71) < 0.01         # one bucket of 53 at a real 98%
+    assert abs(all_clear_chance([53] * 4, 0.98, 0.90) - 0.26) < 0.01   # all four: about 1 in 4
+    assert clear_chance(100, 0.88, 0.90) < 0.01                     # a really bad model still almost never clears
+    assert clear_chance(10, 0.99, 0.90) == 0.0                      # too small to ever clear 90%
+
+
+def test_size_for_a_good_model():
+    from precut.harness import all_clear_chance, size_for
+    n = size_for(0.90, 0.98, 4)
+    assert 95 <= n <= 105                                           # ~100 per bucket for 4 buckets
+    assert all_clear_chance([n] * 4, 0.98, 0.90) >= 0.80
+    assert size_for(0.90, 0.98, 8) > n                              # more buckets need more per bucket
+    assert size_for(0.90, 0.90, 4) is None                          # expecting only the bar: impossible
+
+
+def test_expect_rate_must_be_above_the_gate(tmp_path):
+    import json, subprocess, sys
+    rec = tmp_path / "rec.jsonl"
+    rec.write_text("".join(json.dumps({"host": "openai", "model": "gpt-4.1-mini", "output": "ok", "usage": {},
+                                       "request": {"messages": [{"role": "user", "content": f"q{i}"}]}}) + "\n"
+                           for i in range(20)), encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", "precut", "run", "-m", "gpt-4.1-mini", "--cases", str(rec),
+                        "--expect-rate", "0.89"], capture_output=True, text=True, encoding="utf-8", cwd=tmp_path,
+                       env={**__import__("os").environ, "PYTHONPATH": str(__import__("pathlib").Path(__file__).parent.parent)})
+    assert r.returncode != 0 and "must be above --gate" in r.stderr

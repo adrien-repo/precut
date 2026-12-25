@@ -323,9 +323,6 @@
 try { var t = localStorage.getItem("pq-theme") || "dark"; if (t !== "auto") document.documentElement.setAttribute("data-theme", t); }
 catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
 </script>
-
-  <script src="https://cdn.pagewatt.com/runner.js" data-site="adrienlafeuille-com" defer></script>
-  
 </head>
 <body>
 <header class="topbar"><div class="topbar-in">
@@ -597,7 +594,7 @@ legacy_fallback: claude-2.1</textarea>
     <p class="meta">What <code>precut run</code> writes, from a sample project replayed on stand-in models that mimic a chatty successor
       and a close alternative. Run <code>precut demo</code> to produce this same report on your own machine, with no API key.
       <br>Obviously, your report uses your requests and real provider calls.</p>
-    <div class="reportwrap"><div class="markdown-body"><h1 id="rehearsal-report-2026-12-25-0451"><a class="anchor" href="#rehearsal-report-2026-12-25-0451" aria-label="Link to this section">#</a>Rehearsal report (2026-12-25 04:51)</h1>
+    <div class="reportwrap"><div class="markdown-body"><h1 id="rehearsal-report-2026-12-25-1142"><a class="anchor" href="#rehearsal-report-2026-12-25-1142" aria-label="Link to this section">#</a>Rehearsal report (2026-12-25 11:42)</h1>
 <p>Today&#x27;s model: <b>gpt-4.1-mini</b> on openai, retires <b>2027-01-14</b> (20 days)</p>
 <p>Real requests replayed: <b>139</b> · traffic about 2,000 calls/day</p>
 <p>Length cutoffs 203 / 242 / 258 chars (computed from 139 recorded requests); to compare a later run, pass this report&#x27;s .json to --length-edges</p>
@@ -843,7 +840,7 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
 <p>A day of traffic is mostly the common path, but migrations tend to break in the tail: the longest contexts, the rare tool call, structured output. So the sample is built by bucket rather than by frequency:</p>
 <ul>
   <li><b>Buckets:</b> input length quartile (of your own traffic) × uses tools × structured output, at most 16.</li>
-  <li><b>Per bucket:</b> sized from your bar. By default PreCut keeps enough cases for a bucket to clear <code>--gate</code> even with one miss (53 per bucket at 0.90, 110 at 0.95); rare buckets keep all of theirs. <code>--per-bucket N</code> sets it by hand, and <code>--samples</code> (300 in total by default) can cap it, so raise that if buckets come out <i>not proven</i>.</li>
+  <li><b>Per bucket:</b> sized so a good replacement passes most of the time, not just a perfect one. PreCut assumes a good model is really about 98% right (<code>--expect-rate 0.98</code>) and keeps enough cases per bucket for it to clear <code>--gate</code> in <b>every</b> bucket about 8 runs in 10: around 100 per bucket with 4 buckets at a 90% bar, more with more buckets. (A flat 53 per bucket would let a really-98% model clear all 4 buckets only about 1 time in 4.) A model that is really at 88% still almost never passes. Rare buckets keep all of theirs, and the run says up front how likely a good model is to clear everything, and which buckets are too small to get there. <code>--per-bucket N</code> sets the size by hand and <code>--samples N</code> caps the total.</li>
   <li><b>95% range:</b> each bucket's pass rate comes with its range (Wilson interval), and a bucket only passes when the <b>low end</b> clears the bar. 40/40 could really be about 91%, so it clears 90% but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it does not clear 90%. A bucket that passes but is too small to prove it is marked <i>not proven</i>, with roughly how many cases would settle it, and keeps the candidate from being marked safe.</li>
   <li><b>Floor:</b> a bucket with fewer than <code>--bucket-floor 5</code> cases is shown as <i>too few to judge</i>.</li>
   <li><b>Verdict:</b> each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, count, pass rate and worst examples.</li>

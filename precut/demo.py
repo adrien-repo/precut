@@ -196,7 +196,7 @@ def run(folder: str = "precut_demo", volume: float = 2000, quiet: bool = False) 
     with _server(truth) as url, _env(OPENAI_API_KEY="demo", NEBIUS_API_KEY="demo",
                                      PRECUT_BASE_URL_OPENAI=url, PRECUT_BASE_URL_NEBIUS=url):
         allc = C.load(str(rec), model="gpt-4.1-mini")
-        cs = harness.stratified(allc, per_bucket=harness.auto_per_bucket(0.90))
+        cs = harness.stratified(allc, per_bucket=harness.size_for(0.90, 0.98, 4))
         say(f"Sample: {len(cs)} of {len(allc)} unique requests across {len({c.meta['bucket'] for c in cs})} buckets "
             "(length quartile x tools x structured output). Stand-in models, no API calls.\n")
         res = rehearse(cs, base, targets, noise_floor=30, concurrency=8, volume=volume)

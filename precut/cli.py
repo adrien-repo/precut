@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import json
 import sys
 
@@ -77,10 +78,13 @@ def _add_rehearsal_args(r):
     r.add_argument("--candidate", "-c", action="append", default=[], help="'successor', 'model', or 'model@host' (repeatable)")
     r.add_argument("--cases", default=".precut/recordings.jsonl", help="recordings, golden set, or your own JSONL/CSV")
     r.add_argument("--approved-only", action="store_true", help="only golden cases marked approved")
-    r.add_argument("--samples", type=int, default=300, help="at most this many cases in total")
+    r.add_argument("--samples", type=int, default=None,
+                   help="at most this many cases in total (default: no cap beyond the per-bucket size)")
     r.add_argument("--per-bucket", type=int, default=None,
                    help="cases kept per bucket (length quartile x tools x structured output); rare buckets keep all; 0 = no cap. "
-                        "Default: sized from --gate so a bucket can clear it with one miss (53 at 0.90, 110 at 0.95)")
+                        "Default: sized so a model that is really --expect-rate good clears every bucket about 8 runs in 10")
+    r.add_argument("--expect-rate", type=float, default=0.98,
+                   help="pass rate you expect from a good replacement; buckets are sized for it (default 0.98, must be above --gate)")
     r.add_argument("--bucket-floor", type=int, default=5, help="a bucket with fewer cases cannot pass as safe")
     r.add_argument("--length-edges", help="reuse length cutoffs so runs stay comparable: a previous JSON report (keeps where they came from) or '203,242,258'")
     r.add_argument("--noise", type=int, default=30, help="re-run today's model on N cases (0 = skip)")
@@ -369,15 +373,36 @@ def _prepare(a, drift=False):
         sys.exit(str(err))
     per_bucket = getattr(a, "per_bucket", None)
     gate = getattr(a, "gate", 0.90)
+    expect = getattr(a, "expect_rate", 0.98)
+    floor = getattr(a, "bucket_floor", 5)
+    if expect <= gate:
+        sys.exit(f"--expect-rate ({expect:.0%}) must be above --gate ({gate:.0%}): a model that is only {expect:.0%} good "
+                 f"cannot reliably show it clears {gate:.0%}, however many cases are run.")
+    harness.assign_buckets(allc, edges, source)
+    recorded = defaultdict(int)
+    for c in allc:
+        recorded[c.meta["bucket"]] += 1
+    judged = sorted(k for k, v in recorded.items() if v >= floor)
     if per_bucket is None:
-        per_bucket = harness.auto_per_bucket(gate)
+        per_bucket = harness.size_for(gate, expect, max(1, len(judged))) or harness.auto_per_bucket(gate)
     cs = harness.stratified(allc, per_bucket=per_bucket, total=a.samples, edges=edges, source=source)
     nb = len({c.meta["bucket"] for c in cs})
     print(f"Sample: {len(cs)} of {len(allc)} recorded requests, across {nb} bucket(s) "
           f"(length quartile x tools x structured output; up to {per_bucket or 'all'} per bucket, rare buckets kept whole).")
-    if per_bucket:
-        print(f"A bucket passes only if the low end of its 95% range clears the bar: with {gate:.0%}, "
-              f"that takes {harness.cases_needed(gate)} clean cases, or {harness.auto_per_bucket(gate)} with one miss.")
+    if per_bucket and judged:
+        picked = defaultdict(int)
+        for c in cs:
+            picked[c.meta["bucket"]] += 1
+        chance = harness.all_clear_chance([picked[k] for k in judged], expect, gate)
+        print(f"A bucket passes only if the low end of its 95% range clears {gate:.0%}. With these sizes, a model that is "
+              f"really {expect:.0%} good clears all {len(judged)} bucket(s) "
+              + ("less than 1% of the time." if chance < 0.005 else f"about {chance:.0%} of the time."))
+        short = [k for k in judged if picked[k] < per_bucket]
+        if short:
+            capped = bool(a.samples) and sum(min(v, per_bucket) for v in recorded.values()) > a.samples
+            why = "--samples caps the total" if capped else "fewer requests were recorded there"
+            print(f"  {len(short)} bucket(s) hold fewer than {per_bucket} cases ({why}), so expect them to come back "
+                  "not proven: " + ", ".join(f"{k} ({picked[k]})" for k in short[:3]))
     if drift:
         if not base:
             sys.exit(f"Unknown model {model}")

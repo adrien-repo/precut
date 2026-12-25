@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.12 (2026-12-25)
+- **Buckets are sized so a good model passes most of the time.** 0.1.11 kept enough cases for a perfect bucket to clear the bar with one miss (53 at 90%), but a model that is really 98% right then clears a bucket of 53 only about 71% of the time, and all 4 buckets about 1 time in 4. Buckets are now sized so a model at `--expect-rate` (default 0.98) clears every bucket about 8 runs in 10: around 100 per bucket for 4 buckets at a 90% bar, more with more buckets. A model that is really at 88% still almost never passes. Thanks again to the r/LLMDevs thread.
+- **The run says up front how likely a good model is to pass.** Before rehearsing, PreCut prints the chance that a model at `--expect-rate` clears every bucket with the sample it actually drew, and names the buckets too small to get there (and whether that is because few requests were recorded or because `--samples` caps the total).
+- **`--samples` no longer caps the total at 300 by default.** The per-bucket size decides; `--samples N` still sets a cap. `--expect-rate` must be above `--gate`.
+
 ## 0.1.11 (2026-12-25)
 - **Buckets are judged on their 95% range, not their raw pass rate.** Each bucket now shows its pass rate with a range (Wilson interval), and only passes when the low end clears the bar. 40/40 could really be about 91%, so it clears a 90% bar but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it no longer passes a 90% bar. A bucket that passes but is too small to prove it is marked *not proven*, with roughly how many cases would settle it, and the candidate is marked review instead of safe. Thanks to the r/LLMDevs thread.
 - **Sample size follows the bar.** `--per-bucket` now defaults to enough cases for a bucket to clear `--gate` with one miss (53 at 0.90, 110 at 0.95) instead of a flat 40. `--per-bucket N` still sets it by hand.
