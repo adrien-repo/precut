@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11 (2026-12-25)
+- **Buckets are judged on their 95% range, not their raw pass rate.** Each bucket now shows its pass rate with a range (Wilson interval), and only passes when the low end clears the bar. 40/40 could really be about 91%, so it clears a 90% bar but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it no longer passes a 90% bar. A bucket that passes but is too small to prove it is marked *not proven*, with roughly how many cases would settle it, and the candidate is marked review instead of safe. Thanks to the r/LLMDevs thread.
+- **Sample size follows the bar.** `--per-bucket` now defaults to enough cases for a bucket to clear `--gate` with one miss (53 at 0.90, 110 at 0.95) instead of a flat 40. `--per-bucket N` still sets it by hand.
+- **Coverage shows proven traffic.** The coverage line, and the JSON report, add the share of recorded traffic in buckets shown to clear the bar. Bucket tables in the terminal, Markdown and HTML reports gain a range column and a status (clears, below, not proven, too few to judge).
+
 ## 0.1.10 (2026-12-16)
 - **Animated demo.** A 20-second terminal recording (`docs/demo.gif`, real output of `precut status` and `precut demo`) now sits at the top of the README and the PyPI page.
 - **Step-by-step video.** An 80-second walkthrough of the seven migration steps (`docs/precut-steps.mp4`, real command output on a small support bot) opens the demo page's Get started tab and is linked from the README.

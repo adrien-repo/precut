@@ -243,20 +243,22 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
 A day of recorded traffic is mostly the common path, while migrations tend to break in the tail: the longest contexts, the rare tool call, structured output. So the sample is built by bucket rather than by frequency:
 
 - **buckets:** input length quartile (of your own traffic) × uses tools × structured output, so at most 16;
-- **per bucket:** up to `--per-bucket 40` cases are kept; rare buckets keep all of theirs;
-- **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge* and cannot let a candidate pass as safe;
+- **per bucket:** sized from your bar. By default PreCut keeps enough cases for a bucket to clear `--gate` even with one miss (53 per bucket at 0.90, 110 at 0.95); rare buckets keep all of theirs. `--per-bucket N` sets it by hand, and `--samples` (300 in total by default) can cap it, so raise that if buckets come out *not proven*;
+- **95% range:** each bucket's pass rate comes with its range (Wilson interval), and a bucket only passes when the **low end** clears the bar. 40/40 could really be about 91%, so it clears 90% but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it does not clear 90%. A bucket that passes but is too small to prove it is marked *not proven*, with roughly how many cases would settle it, and keeps the candidate from being marked safe;
+- **floor:** a bucket with fewer than `--bucket-floor 5` cases is shown as *too few to judge*;
 - **verdict:** each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, case count, pass rate and worst examples;
-- **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is;
+- **coverage:** sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate **weighted by real traffic**, says how much traffic sits in buckets too small to judge, and how much sits in buckets shown to clear the bar. Many tiny buckets can never make a report look more thorough than it is;
 - **comparable runs:** length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used and where they came from. `--length-edges last-week.json` reuses them, and the new report says where they came from ("reused from rehearsal-….json: computed from 1,390 recorded requests, 2026-12-09"). Three typed numbers also work (`--length-edges 203,242,258`), but are marked as of unknown origin. Each report also stores a short fingerprint of its cutoffs and origin, so a report whose cutoffs were edited by hand is flagged on reuse instead of passing on its old origin.
 
 ```output
-gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases)
-    buckets (share of recorded traffic):
-      length Q1 (<= 203 chars)                      24%    34 cases  100% pass
-      length Q1 (<= 203 chars) + tools               2%     3 cases  100% pass  (too few to judge)
-      length Q4 (> 258 chars) + tools                6%     8 cases   50% pass
+gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (> 258 chars) + tools 50% pass (8 cases); 67% of recorded traffic is in 4 bucket(s) that pass but are too small to show they clear 90% ...
+    buckets (share of recorded traffic, pass rate with its 95% range):
+      length Q1 (<= 203 chars)                      24%    34 cases  100% pass  (89.8%-100%)  not proven, needs ~35 cases
+      length Q1 (<= 203 chars) + tools               2%     3 cases  100% pass  (44%-100%)  too few to judge
+      length Q2 (204-242 chars)                     25%    35 cases  100% pass  (90.1%-100%)  clears 90%
+      length Q4 (> 258 chars) + tools                6%     8 cases   50% pass  (22%-78%)  below 90%
         worst: [format] fields differ: missing order_id; new orderId  case e8c87dac43
-    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged
+    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged; 25% of recorded traffic is in buckets shown to clear 90% (95% range)
 ```
 
 *(From `precut demo`: stand-in models, so the numbers illustrate the method.)*
@@ -266,7 +268,7 @@ What each rehearsal feature does:
 | part | details |
 |---|---|
 | comparison | Type-aware: JSON (keys and values), numbers (`8,492,014` = `8492014`; whole numbers such as IDs must match exactly, decimals within 0.5%), labels, text, and tool calls (name and arguments, field by field). Verdicts: `same`, `close`, `changed`, `format`, `refusal`, `error` |
-| sampling | By bucket (length quartile × tools × structured output): `--per-bucket 40`, `--bucket-floor 5`, `--samples 300` in total, `--length-edges` to keep cutoffs fixed across runs |
+| sampling | By bucket (length quartile × tools × structured output): `--per-bucket` (default sized from `--gate`), a 95% range per bucket, `--bucket-floor 5`, `--samples 300` in total, `--length-edges` to keep cutoffs fixed across runs |
 | noise floor | Today's model is re-run on a sample; candidates are judged against its own baseline variability |
 | judge (`--judge auto`) | A model from a different family scores changed answers 0–10 on accuracy, completeness, and format; passes at `0.85` (`--threshold`) |
 | checks | `--expect json:order_id,category` (or `number`, `label:a,b`) and `--check file.py:fn` for custom downstream rules |
@@ -415,7 +417,7 @@ m = rh.find("gpt-4.1-mini")
 print(m.retires, rh.successor_of(m).api_id)            # 2027-01-14 gpt-6-luna
 
 from precut.harness import stratified
-cases = stratified(rh.load_cases(".precut/golden.jsonl", approved_only=True), per_bucket=40)
+cases = stratified(rh.load_cases(".precut/golden.jsonl", approved_only=True), per_bucket=53)
 res = rh.rehearse(cases, m, [rh.resolve("successor", m),
                              rh.resolve("Qwen/Qwen3-235B-A22B-Instruct-2507@nebius", m)])
 for r in res["candidates"]:

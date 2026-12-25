@@ -78,7 +78,8 @@ def text(r: dict) -> str:
     drift = [x for x in extra if x["input_ratio"] and abs(x["input_ratio"] - 1) >= 0.1]
     for x in drift:
         lines.append(f"Tokenizer drift: {x['model']} counts the same prompts as {x['input_ratio']:.2f}x the input tokens.")
-    from .harness import bucket_stats, category, coverage_line
+    from .harness import bucket_stats, category, coverage_line, status_text, range_text
+    from .run import bucket_bar
     for res in r["candidates"]:
         v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5))
         lines.append(f"{res.target.label}: {v.upper()}: {why}")
@@ -91,12 +92,12 @@ def text(r: dict) -> str:
         if len({category(o.case) for o in res.outcomes}) > 1 and cats:
             lines.append("    by request type: " + "; ".join(f"{k} {f:.0%} failing" + (f", {rf:.0%} refusals" if rf else "")
                                                        for k, n, f, rf in cats[:4]))
-        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        bs = bucket_stats(res.outcomes, r.get("floor", 5), bucket_bar(res, r["noise"], r.get("gate", 0.90)))
         if len(bs) > 1 or any(b["thin"] for b in bs):
-            lines.append("    buckets (share of recorded traffic):")
+            lines.append("    buckets (share of recorded traffic, pass rate with its 95% range):")
             for b in bs:
                 lines.append(f"      {b['bucket']:<44} {b['traffic_share']:>4.0%}  {b['cases']:>4} cases  {b['pass_rate']:>4.0%} pass"
-                             + ("  (too few to judge)" if b["thin"] else ""))
+                             f"  ({range_text(b)})  {status_text(b)}")
                 for o in b["worst"][:2]:
                     lines.append(f"        worst: [{o.verdict}] {(o.note or '')[:70]}  case {o.case.id}")
             lines.append(f"    coverage: {coverage_line(bs)}")
@@ -125,7 +126,8 @@ def markdown(r: dict) -> str:
                    f"{x['error']:.0%} | {x['newly_failing']} | {'' if not x['input_ratio'] else format(x['input_ratio'], '.2f') + 'x'} | "
                    f"{x['tokens_out'] or 0:.0f} | {_m(x['cost_per_call'])} | "
                    f"{'' if x['cost_vs_today'] is None else format(x['cost_vs_today'], '+.0%')} | {_m(x['monthly'])} |")
-    from .harness import bucket_stats, category, coverage_line
+    from .harness import bucket_stats, category, coverage_line, status_text, range_text
+    from .run import bucket_bar
     for res in r["candidates"]:
         v, why = verdict(res, r["noise"], r.get("gate", 0.90), r.get("floor", 5))
         out += ["", f"## {res.target.label}: {v}", "", why, ""]
@@ -133,11 +135,11 @@ def markdown(r: dict) -> str:
         if len(b) > 1:
             out += ["**By request type**", "", "| group | cases | not passing | refusals |", "|---|---|---|---|"]
             out += [f"| {k} | {n} | {f:.0%} | {rf:.0%} |" for k, n, f, rf in b] + [""]
-        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        bs = bucket_stats(res.outcomes, r.get("floor", 5), bucket_bar(res, r["noise"], r.get("gate", 0.90)))
         if len(bs) > 1 or any(x["thin"] for x in bs):
             out += ["**By bucket** (length quartile × tools × structured output)", "",
-                    "| bucket | share of traffic | cases | pass | note |", "|---|---|---|---|---|"]
-            out += [f"| {x['bucket']} | {x['traffic_share']:.0%} | {x['cases']} | {x['pass_rate']:.0%} | {'too few to judge' if x['thin'] else ''} |" for x in bs]
+                    "| bucket | share of traffic | cases | pass | 95% range | note |", "|---|---|---|---|---|---|"]
+            out += [f"| {x['bucket']} | {x['traffic_share']:.0%} | {x['cases']} | {x['pass_rate']:.0%} | {range_text(x)} | {status_text(x)} |" for x in bs]
             out += ["", f"Coverage: {coverage_line(bs)}.", ""]
             for x in bs:
                 for o in x["worst"][:2]:
@@ -178,14 +180,15 @@ def html_report(r: dict) -> str:
             f"<p class='l'>today</p><pre>{e((o.case.output or '')[:600])}</pre>"
             f"<p class='l'>candidate</p><pre>{e((o.text or '')[:600])}</pre></div>"
             for o in worst(res, 5) if RANK[o.verdict] >= 2 or o.newly_failing)
-        from .harness import bucket_stats
-        bs = bucket_stats(res.outcomes, r.get("floor", 5))
+        from .harness import bucket_stats, status_text, range_text
+        from .run import bucket_bar
+        bs = bucket_stats(res.outcomes, r.get("floor", 5), bucket_bar(res, r["noise"], r.get("gate", 0.90)))
         btab = ""
         if len(bs) > 1 or any(x["thin"] for x in bs):
             from .harness import coverage_line
-            btab = ("<p class='l'>by bucket (length quartile × tools × structured output)</p><table><tr><th>bucket</th><th>share of traffic</th><th>cases</th><th>pass</th><th>worst example</th></tr>"
-                    + "".join(f"<tr><td>{e(x['bucket'])}</td><td>{x['traffic_share']:.0%}</td><td>{x['cases']}</td><td>{x['pass_rate']:.0%}"
-                              f"{' <i>(too few to judge)</i>' if x['thin'] else ''}</td>"
+            btab = ("<p class='l'>by bucket (length quartile × tools × structured output)</p><table><tr><th>bucket</th><th>share of traffic</th><th>cases</th><th>pass</th><th>95% range</th><th>note</th><th>worst example</th></tr>"
+                    + "".join(f"<tr><td>{e(x['bucket'])}</td><td>{x['traffic_share']:.0%}</td><td>{x['cases']}</td><td>{x['pass_rate']:.0%}</td>"
+                              f"<td>{range_text(x)}</td><td>{e(status_text(x))}</td>"
                               f"<td>{e(((x['worst'][0].verdict + ': ' + (x['worst'][0].note or '') + ' → ' + (x['worst'][0].text or '')[:120]) if x['worst'] else ''))}</td></tr>"
                               for x in bs) + f"</table><p>Coverage: {e(coverage_line(bs))}.</p>")
         blocks.append(f"<h2>{e(res.target.label)} <span style='color:{color[v]}'>{e(v)}</span></h2><p>{e(why)}</p>{btab}{ex or '<p>No differences worth showing.</p>'}")
@@ -217,7 +220,8 @@ def save(r: dict, out_dir: str = ".precut/reports") -> dict:
     files["html"].write_text(html_report(r), encoding="utf-8")
     from .harness import bucket_stats
     from .harness import coverage
-    stats = {res.target.label: bucket_stats(res.outcomes, r.get("floor", 5)) for res in r["candidates"]}
+    from .run import bucket_bar
+    stats = {res.target.label: bucket_stats(res.outcomes, r.get("floor", 5), bucket_bar(res, r["noise"], r.get("gate", 0.90))) for res in r["candidates"]}
     buckets = {k: [{f: v for f, v in b.items() if f != "worst"} | {"worst_cases": [o.case.id for o in b["worst"]]} for b in bs]
                for k, bs in stats.items()}
     from .harness import edges_fingerprint, edges_of

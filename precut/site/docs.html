@@ -164,19 +164,21 @@ gpt-6-luna @ OpenAI (official successor): RISKY: 58% of cases pass (gate 90%); a
 <p>A day of traffic is mostly the common path, but migrations tend to break in the tail: the longest contexts, the rare tool call, structured output. So the sample is built by bucket rather than by frequency:</p>
 <ul>
   <li><b>Buckets:</b> input length quartile (of your own traffic) × uses tools × structured output, at most 16.</li>
-  <li><b>Per bucket:</b> up to <code>--per-bucket 40</code> cases are kept; rare buckets keep all of theirs.</li>
-  <li><b>Floor:</b> a bucket with fewer than <code>--bucket-floor 5</code> cases is shown as <i>too few to judge</i> and cannot let a candidate pass as safe.</li>
+  <li><b>Per bucket:</b> sized from your bar. By default PreCut keeps enough cases for a bucket to clear <code>--gate</code> even with one miss (53 per bucket at 0.90, 110 at 0.95); rare buckets keep all of theirs. <code>--per-bucket N</code> sets it by hand, and <code>--samples</code> (300 in total by default) can cap it, so raise that if buckets come out <i>not proven</i>.</li>
+  <li><b>95% range:</b> each bucket's pass rate comes with its range (Wilson interval), and a bucket only passes when the <b>low end</b> clears the bar. 40/40 could really be about 91%, so it clears 90% but can never clear 95% (that takes about 73/73); 39/40 is 97.5% but could be 87%, so it does not clear 90%. A bucket that passes but is too small to prove it is marked <i>not proven</i>, with roughly how many cases would settle it, and keeps the candidate from being marked safe.</li>
+  <li><b>Floor:</b> a bucket with fewer than <code>--bucket-floor 5</code> cases is shown as <i>too few to judge</i>.</li>
   <li><b>Verdict:</b> each bucket is judged on its own, so 98% on 400 short prompts and 60% on 10 long ones never average out into a green result. The report lists every bucket with its share of recorded traffic, count, pass rate and worst examples.</li>
-  <li><b>Coverage:</b> sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate <b>weighted by real traffic</b>, and says how much traffic sits in buckets too small to judge. Many tiny buckets can never make a report look more thorough than it is.</li>
+  <li><b>Coverage:</b> sampling by bucket over-represents rare buckets on purpose, so the report also gives the pass rate <b>weighted by real traffic</b>, says how much traffic sits in buckets too small to judge, and how much sits in buckets shown to clear the bar. Many tiny buckets can never make a report look more thorough than it is.</li>
   <li><b>Comparable runs:</b> length quartiles move with your traffic, so a bucket could look better only because its definition shifted. Every report (terminal, Markdown, HTML and JSON) records the cutoffs it used and where they came from. <code>--length-edges last-week.json</code> reuses them, and the new report says where they came from ("reused from rehearsal-….json: computed from 1,390 recorded requests, 2026-12-09"). Three typed numbers also work (<code>--length-edges 203,242,258</code>), but are marked as of unknown origin. Each report also stores a short fingerprint of its cutoffs and origin, so a report whose cutoffs were edited by hand is flagged on reuse instead of passing on its old origin.</li>
 </ul>
-<pre class="out"><span class="outlabel">output</span><code>gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (&gt; 258 chars) + tools 50% pass (8 cases)
-    buckets (share of recorded traffic):
-      length Q1 (&lt;= 203 chars)                      24%    34 cases  100% pass
-      length Q1 (&lt;= 203 chars) + tools               2%     3 cases  100% pass  (too few to judge)
-      length Q4 (&gt; 258 chars) + tools                6%     8 cases   50% pass
+<pre class="out"><span class="outlabel">output</span><code>gpt-6-luna (stand-in) + strict prompt: RISKY: ... weak bucket(s): length Q4 (&gt; 258 chars) + tools 50% pass (8 cases); 67% of recorded traffic is in 4 bucket(s) that pass but are too small to show they clear 90% ...
+    buckets (share of recorded traffic, pass rate with its 95% range):
+      length Q1 (&lt;= 203 chars)                      24%    34 cases  100% pass  (89.8%-100%)  not proven, needs ~35 cases
+      length Q1 (&lt;= 203 chars) + tools               2%     3 cases  100% pass  (44%-100%)  too few to judge
+      length Q2 (204-242 chars)                     25%    35 cases  100% pass  (90.1%-100%)  clears 90%
+      length Q4 (&gt; 258 chars) + tools                6%     8 cases   50% pass  (22%-78%)  below 90%
         worst: [format] fields differ: missing order_id; new orderId  case e8c87dac43
-    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged</code></pre>
+    coverage: pass rate weighted by real traffic 97%; 2% of recorded traffic sits in 1 bucket(s) too small to judge, so 98% was judged; 25% of recorded traffic is in buckets shown to clear 90% (95% range)</code></pre>
 <p><i>From <code>precut demo</code>: stand-in models, so the numbers illustrate the method.</i> Answers are compared by type: whole numbers such as order IDs must match exactly (decimals within 0.5%), and tool calls are compared by name and arguments, field by field.</p>
 
 <h2 id="6-switch"><a class="anchor" href="#6-switch" aria-label="Link to this section">#</a>6. Switch gradually (with instant undo)</h2>
